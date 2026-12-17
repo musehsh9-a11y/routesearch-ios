@@ -1,0 +1,131 @@
+# Codemagic ワークフロー定義
+#
+# GitHub Actions の macOS ランナー待ち（容量不足で queued のまま cancelled）
+# の代替として用意。無料枠は macOS 500分/月（Mac mini M1）なので、
+# トリガーは main への push と手動実行のみに絞る。PR では走らせない。
+# Codemagic にはパスフィルタが無いため、ios/ 以外の変更でも main push
+# では走る。無駄が気になる場合は Codemagic 側で自動トリガーを止めて
+# 手動実行だけにすること。
+#
+# 使い方: Codemagic にこのリポジトリ（public）を接続すると自動で読まれる。
+# 接続自体は Codemagic の Web UI で行う（GitHub アカウント連携）。
+# 秘密情報はこのファイルに書かない。TestFlight 用の値は Codemagic の
+# Environment variable group に登録する（下記 testflight ワークフロー参照）。
+
+workflows:
+  ios-build:
+    name: iOS Simulator Build (no signing)
+    max_build_duration: 30
+    instance_type: mac_mini_m1
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: 'main'
+          include: true
+          source: true
+      cancel_previous_builds: true
+    environment:
+      xcode: latest
+    scripts:
+      - name: Xcode version
+        script: |
+          ls /Applications | grep -i xcode || true
+          xcodebuild -version
+      - name: Build for iOS Simulator (no signing)
+        script: |
+          xcodebuild build \
+            -project ios/RouteSearch.xcodeproj \
+            -scheme RouteSearch \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO
+
+  # TestFlight アップロード用。定義のみで、現時点では実行しない。
+  # 実行するには Codemagic 側で Environment variable group
+  # 「app_store_connect」を作成し、以下を登録すること（値はここに書かない）:
+  #   APP_STORE_CONNECT_API_KEY_ID      : App Store Connect APIキーのKey ID
+  #   APP_STORE_CONNECT_API_ISSUER_ID   : 同 Issuer ID
+  #   APP_STORE_CONNECT_API_KEY_CONTENT : .p8ファイルの中身そのまま
+  #   APPLE_TEAM_ID                     : Apple DeveloperのTeam ID（10桁）
+  # triggering を付けていないので自動では走らない（手動実行のみ）。
+  testflight:
+    name: TestFlight Upload (manual only, not yet enabled)
+    max_build_duration: 60
+    instance_type: mac_mini_m1
+    environment:
+      xcode: latest
+      groups:
+        - app_store_connect
+    scripts:
+      - name: Check environment variables are set
+        script: |
+          missing=0
+          for v in APP_STORE_CONNECT_API_KEY_ID APP_STORE_CONNECT_API_ISSUER_ID APP_STORE_CONNECT_API_KEY_CONTENT APPLE_TEAM_ID; do
+            if [ -z "$(printenv "$v")" ]; then
+              echo "Environment variable $v is not set. Create the 'app_store_connect' group in Codemagic first."
+              missing=1
+            fi
+          done
+          exit $missing
+      - name: Install App Store Connect API key
+        script: |
+          mkdir -p ~/.appstoreconnect/private_keys ~/private_keys
+          printf '%s' "$APP_STORE_CONNECT_API_KEY_CONTENT" > ~/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8
+          cp ~/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8 ~/private_keys/
+      - name: Archive (automatic signing via API key)
+        script: |
+          xcodebuild archive \
+            -project ios/RouteSearch.xcodeproj \
+            -scheme RouteSearch \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$CM_BUILD_DIR/RouteSearch.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8" \
+            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+      - name: Export .ipa
+        script: |
+          cat > "$CM_BUILD_DIR/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>teamID</key>
+            <string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key>
+            <string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key>
+            <false/>
+            <key>stripSwiftSymbols</key>
+            <true/>
+            <key>uploadSymbols</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$CM_BUILD_DIR/RouteSearch.xcarchive" \
+            -exportPath "$CM_BUILD_DIR/export" \
+            -exportOptionsPlist "$CM_BUILD_DIR/ExportOptions.plist" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8" \
+            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID"
+          ls -la "$CM_BUILD_DIR/export"
+      - name: Upload to TestFlight
+        script: |
+          IPA=$(find "$CM_BUILD_DIR/export" -name '*.ipa' | head -1)
+          echo "Uploading: $IPA"
+          xcrun altool --upload-app \
+            --type ios \
+            --file "$IPA" \
+            --apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
+            --apiIssuer "$APP_STORE_CONNECT_API_ISSUER_ID"
+    artifacts:
+      - export/*.ipa
