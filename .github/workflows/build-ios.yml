@@ -15,7 +15,7 @@ on:
 jobs:
   build:
     name: Build for iOS Simulator (no signing)
-    runs-on: macos-latest
+    runs-on: macos-14
     steps:
       - name: Check out
         uses: actions/checkout@v4
