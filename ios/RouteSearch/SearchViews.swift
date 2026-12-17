@@ -1,0 +1,732 @@
+import CoreLocation
+import MapKit
+import SwiftUI
+
+/// 入力画面（トップ）：旧アプリのデザイン。
+/// From／経由／To の白カード（ドット＋点線レール）、車種・燃費とガソリン代の
+/// 2カラム直接入力、紺色の日時ピル、水色の大きな検索ボタン。
+/// 地点は IC 名だけでなく、地名・現在地からも選べる（最寄りICに変換）。
+struct SearchView: View {
+    @EnvironmentObject private var store: AppStore
+    @ObservedObject var selection: RouteSelection
+    @StateObject private var runner = FareRunner()
+
+    @AppStorage("fuelEconomyKmPerL") private var fuelEconomy: Double = 15.0
+    @AppStorage("fuelPriceYenPerL") private var fuelPrice: Int = 170
+    @AppStorage("peopleCount") private var people: Int = 1
+
+    @State private var pickerTarget: RouteSelection.Target?
+    @State private var showDateSheet = false
+    @State private var showVehicleSheet = false
+
+    private var params: SearchParams {
+        var p = SearchParams()
+        if let n = selection.fromNode {
+            p.fromId = n.nodeId
+            p.fromName = n.name
+            p.fromRouteName = n.routeName
+            p.fromPlaceName = selection.fromPlace ?? ""
+        }
+        if let n = selection.viaNode {
+            p.viaId = n.nodeId
+            p.viaName = n.name
+            p.viaRouteName = n.routeName
+            p.viaPlaceName = selection.viaPlace ?? ""
+        }
+        if let n = selection.toNode {
+            p.toId = n.nodeId
+            p.toName = n.name
+            p.toRouteName = n.routeName
+            p.toPlaceName = selection.toPlace ?? ""
+        }
+        p.vehicleClass = selection.vehicleClass
+        p.useDeparture = selection.useDeparture
+        p.departure = selection.departure
+        p.fuelEconomyKmPerL = fuelEconomy
+        p.fuelPriceYenPerL = fuelPrice
+        p.people = people
+        return p
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 18) {
+                    routeCard
+                    vehicleFuelColumns
+                    datePill
+                    searchButton
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 18)
+                .padding(.bottom, 28)
+            }
+            .background(Color(.systemGroupedBackground))
+            .dismissKeyboardOnBackgroundTap()
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(item: $runner.result) { loaded in
+                ResultView(loaded: loaded)
+            }
+            .alert("検索できませんでした", isPresented: Binding(
+                get: { runner.errorMessage != nil },
+                set: { if !$0 { runner.errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) { runner.errorMessage = nil }
+            } message: {
+                Text(runner.errorMessage ?? "")
+            }
+            .sheet(item: $pickerTarget) { target in
+                NodePickerView(title: target.title) { node, place in
+                    selection.set(target, node: node, place: place)
+                }
+            }
+            .sheet(isPresented: $showDateSheet) {
+                DepartureSheet(
+                    useDeparture: $selection.useDeparture,
+                    departure: $selection.departure,
+                    isReady: params.isReady,
+                    onSearch: { runSearch() }
+                )
+            }
+            .sheet(isPresented: $showVehicleSheet) {
+                VehicleSheet(
+                    vehicleClass: $selection.vehicleClass,
+                    people: $people
+                )
+            }
+        }
+    }
+
+    private func runSearch() {
+        let p = params
+        Task {
+            await runner.run(params: p) { response in
+                store.recordSearch(params: p, response: response)
+            }
+        }
+    }
+
+    // MARK: - From／経由／To カード
+
+    private var routeCard: some View {
+        VStack(spacing: 0) {
+            nodeRow(label: "From", node: selection.fromNode, place: selection.fromPlace, placeholder: "出発地を選択") {
+                pickerTarget = .from
+            }
+            connector
+            viaArea
+            connector
+            nodeRow(label: "To", node: selection.toNode, place: selection.toPlace, placeholder: "到着地を選択") {
+                pickerTarget = .to
+            }
+        }
+        .padding(.vertical, 8)
+        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 16))
+        .shadow(color: .black.opacity(0.06), radius: 10, y: 3)
+        // 入れ替えボタン：カードの右側、FromとToのちょうど真ん中の高さ。
+        .overlay(alignment: .trailing) {
+            Button {
+                selection.swapFromTo()
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(AppPalette.slate)
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .padding(.trailing, 52)
+            .disabled(selection.fromNode == nil && selection.toNode == nil)
+        }
+    }
+
+    /// ドットとドットの間をつなぐ点線。
+    private var connector: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Path { path in
+                    path.move(to: CGPoint(x: 5, y: 0))
+                    path.addLine(to: CGPoint(x: 5, y: 10))
+                }
+                .stroke(
+                    Color.gray,
+                    style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [0.1, 5])
+                )
+            }
+            .frame(width: 10, height: 10)
+            Spacer()
+        }
+        .padding(.leading, 18)
+    }
+
+    private func nodeRow(
+        label: String,
+        node: NodeDTO?,
+        place: String?,
+        placeholder: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(Color.gray)
+                    .frame(width: 10, height: 10)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label)
+                        .font(.caption)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.gray)
+                    Text(place ?? node?.name ?? placeholder)
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundStyle(node == nil ? .gray : AppPalette.slate)
+                        .lineLimit(1)
+                    if let place, let node {
+                        Text("最寄りIC：\(node.name)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.gray)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 7)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 経由地：未設定なら「追加」行、設定済みなら通常の行＋クリアボタン。
+    @ViewBuilder
+    private var viaArea: some View {
+        if let viaNode = selection.viaNode {
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(Color.gray)
+                    .frame(width: 10, height: 10)
+                Button {
+                    pickerTarget = .via
+                } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Via")
+                                .font(.caption)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(.gray)
+                            Text(selection.viaPlace ?? viaNode.name)
+                                .font(.system(size: 19, weight: .bold))
+                                .foregroundStyle(AppPalette.slate)
+                                .lineLimit(1)
+                            if selection.viaPlace != nil {
+                                Text("最寄りIC：\(viaNode.name)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    selection.clearVia()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.gray)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 7)
+        } else {
+            Button {
+                pickerTarget = .via
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "plus.circle")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.gray)
+                        .frame(width: 10)
+                    Text("経由地を追加")
+                        .font(.subheadline)
+                        .foregroundStyle(.gray)
+                    Spacer()
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - 車種・燃費／ガソリン代の2カラム
+
+    private var vehicleFuelColumns: some View {
+        // 左右で各要素の高さを固定し、入力欄の位置がずれないようにする。
+        HStack(alignment: .top, spacing: 16) {
+            // 左：車アイコン＋車種（タップで変更）＋燃費入力
+            VStack(spacing: 6) {
+                Image(systemName: "car")
+                    .font(.system(size: 36, weight: .light))
+                    .foregroundStyle(AppPalette.slate)
+                    .frame(height: 44)
+                Button {
+                    showVehicleSheet = true
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(selection.vehicleClass.label)
+                            .font(.subheadline)
+                            .bold()
+                            .foregroundStyle(AppPalette.slate)
+                        Image(systemName: "chevron.down")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.gray)
+                    }
+                    .frame(height: 24)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                numberField {
+                    TextField("18.3", value: $fuelEconomy, format: .number.precision(.fractionLength(1)))
+                        .keyboardType(.decimalPad)
+                }
+                Text("km/L")
+                    .font(.footnote)
+                    .bold()
+                    .foregroundStyle(AppPalette.slate)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .frame(maxWidth: .infinity)
+
+            // 右：給油アイコン＋ガソリン代＋単価入力
+            VStack(spacing: 6) {
+                Image(systemName: "fuelpump")
+                    .font(.system(size: 36, weight: .light))
+                    .foregroundStyle(AppPalette.slate)
+                    .frame(height: 44)
+                Text("ガソリン代")
+                    .font(.subheadline)
+                    .bold()
+                    .foregroundStyle(AppPalette.slate)
+                    .frame(height: 24)
+                numberField {
+                    TextField("160", value: $fuelPrice, format: .number)
+                        .keyboardType(.numberPad)
+                }
+                Text("円")
+                    .font(.footnote)
+                    .bold()
+                    .foregroundStyle(AppPalette.slate)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func numberField<Field: View>(@ViewBuilder field: () -> Field) -> some View {
+        field()
+            .font(.body)
+            .fontWeight(.semibold)
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(Color(.separator), lineWidth: 0.5)
+            }
+    }
+
+    // MARK: - 日時ピル
+
+    private static let pillDateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ja_JP")
+        f.dateFormat = "yyyy年M月d日 HH:mm"
+        return f
+    }()
+
+    private var datePill: some View {
+        Button {
+            showDateSheet = true
+        } label: {
+            HStack {
+                Image(systemName: "clock")
+                    .font(.body)
+                Spacer()
+                Text(selection.useDeparture ? Self.pillDateFormatter.string(from: selection.departure) : "現在時刻")
+                    .font(.subheadline)
+                    .bold()
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 18)
+            .frame(height: 50)
+            .background(AppPalette.navy, in: RoundedRectangle(cornerRadius: 16))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 検索ボタン
+
+    private var searchButton: some View {
+        Button {
+            runSearch()
+        } label: {
+            Group {
+                if runner.isLoading {
+                    ProgressView()
+                        .tint(.white)
+                } else {
+                    Text("検索する")
+                        .font(.title3)
+                        .bold()
+                }
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 56)
+            .background(
+                params.isReady && !runner.isLoading ? AppPalette.cyan : Color(.systemGray3),
+                in: RoundedRectangle(cornerRadius: 16)
+            )
+        }
+        .disabled(!params.isReady || runner.isLoading)
+    }
+}
+
+/// 時刻指定シート：乗換案内風のホイール式。
+/// 現在時刻＝今にリセット／×（右上）＝変更せず閉じる／完了＝セットして戻る／
+/// この時刻で検索＝セットしてそのまま検索（検索できる文脈でのみ表示する）。
+struct DepartureSheet: View {
+    @Binding var useDeparture: Bool
+    @Binding var departure: Date
+    let isReady: Bool
+    let onSearch: (() -> Void)?
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var draftDate: Date
+    @State private var draftUseNow: Bool
+
+    init(
+        useDeparture: Binding<Bool>,
+        departure: Binding<Date>,
+        isReady: Bool,
+        onSearch: (() -> Void)? = nil
+    ) {
+        _useDeparture = useDeparture
+        _departure = departure
+        self.isReady = isReady
+        self.onSearch = onSearch
+        _draftDate = State(initialValue: useDeparture.wrappedValue ? departure.wrappedValue : Date())
+        _draftUseNow = State(initialValue: !useDeparture.wrappedValue)
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Button("現在時刻") {
+                    draftUseNow = true
+                    draftDate = Date()
+                }
+                .font(.body.weight(draftUseNow ? .bold : .regular))
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.title3)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+
+            DatePicker("", selection: $draftDate, displayedComponents: [.date, .hourAndMinute])
+                .datePickerStyle(.wheel)
+                .labelsHidden()
+                .environment(\.locale, Locale(identifier: "ja_JP"))
+                .onChange(of: draftDate) { _, _ in
+                    draftUseNow = false
+                }
+
+            Text("深夜（0〜4時）・休日の割引判定に使います")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack {
+                Button("完了") {
+                    apply()
+                    dismiss()
+                }
+                .font(.body)
+                Spacer()
+                if let onSearch, isReady {
+                    Button("この時刻で検索") {
+                        apply()
+                        dismiss()
+                        onSearch()
+                    }
+                    .font(.body.bold())
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 12)
+        }
+        .presentationDetents([.height(430)])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func apply() {
+        if draftUseNow {
+            useDeparture = false
+        } else {
+            useDeparture = true
+            departure = draftDate
+        }
+    }
+}
+
+/// 車種シート：車種と人数（割り勘用）を選ぶ。
+struct VehicleSheet: View {
+    @Binding var vehicleClass: VehicleClass
+    @Binding var people: Int
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("車種") {
+                    Picker("車種", selection: $vehicleClass) {
+                        ForEach(VehicleClass.allCases) { vc in
+                            Text(vc.label).tag(vc)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
+                Section("人数") {
+                    Stepper(value: $people, in: 1...20) {
+                        HStack {
+                            Text("人数")
+                            Spacer()
+                            Text("\(people)人").foregroundStyle(.secondary)
+                        }
+                    }
+                    Text("結果画面で1人あたりの金額を表示します")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("車種・人数")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完了") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// 地点ピッカー（シート）：現在地・地名（MapKit）・IC名の3通りで選べる。
+/// 地名と現在地は最寄りICに変換して返す。
+struct NodePickerView: View {
+    let title: String
+    let onSelect: (NodeDTO, String?) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var completer = PlaceCompleter()
+    @StateObject private var location = LocationProvider()
+
+    @State private var query = ""
+    @State private var icResults: [NodeDTO] = []
+    @State private var isLoading = false
+    @State private var isResolving = false
+    @State private var errorMessage: String?
+
+    private let client = APIClient()
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let errorMessage {
+                    Text(errorMessage).foregroundStyle(.red)
+                }
+
+                Section {
+                    Button {
+                        Task { await pickCurrentLocation() }
+                    } label: {
+                        HStack {
+                            Image(systemName: "location.fill")
+                                .foregroundStyle(.blue)
+                            Text("現在地")
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if isResolving { ProgressView() }
+                        }
+                    }
+                    .disabled(isResolving)
+                }
+
+                if !query.isEmpty && !completer.completions.isEmpty {
+                    Section("場所") {
+                        ForEach(completer.completions, id: \.self) { completion in
+                            Button {
+                                Task { await pickPlace(completion) }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(completion.title).foregroundStyle(.primary)
+                                    if !completion.subtitle.isEmpty {
+                                        Text(completion.subtitle)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                            .disabled(isResolving)
+                        }
+                    }
+                }
+
+                if !icResults.isEmpty {
+                    Section("IC・JCT") {
+                        ForEach(icResults) { node in
+                            Button {
+                                onSelect(node, nil)
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(node.name).foregroundStyle(.primary)
+                                        Text(node.routeName)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Text(node.kindLabel)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if !isLoading && query.isEmpty {
+                    Text("地名（例：なんば、大阪）やIC名で検索できます")
+                        .foregroundStyle(.secondary)
+                } else if !isLoading && icResults.isEmpty && completer.completions.isEmpty && errorMessage == nil {
+                    Text("見つかりませんでした")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("閉じる") { dismiss() }
+                }
+            }
+            .searchable(text: $query, prompt: "地名・IC名で検索")
+            .overlay {
+                if isLoading { ProgressView() }
+            }
+            .task(id: query) {
+                completer.query = query
+                await searchICs()
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    // MARK: 選択処理
+
+    private func pickCurrentLocation() async {
+        isResolving = true
+        defer { isResolving = false }
+        if location.isDenied {
+            errorMessage = "位置情報が許可されていません。設定アプリで許可してください。"
+            return
+        }
+        guard let coordinate = await location.currentCoordinate() else {
+            errorMessage = "現在地を取得できませんでした。"
+            return
+        }
+        await selectNearest(to: coordinate, placeName: "現在地")
+    }
+
+    private func pickPlace(_ completion: MKLocalSearchCompletion) async {
+        isResolving = true
+        defer { isResolving = false }
+        guard let resolved = await completer.resolve(completion) else {
+            errorMessage = "場所を取得できませんでした。"
+            return
+        }
+        await selectNearest(to: resolved.coordinate, placeName: resolved.name)
+    }
+
+    private func selectNearest(to coordinate: CLLocationCoordinate2D, placeName: String) async {
+        do {
+            guard let nearest = try await client.nearestNode(
+                latitude: coordinate.latitude,
+                longitude: coordinate.longitude
+            ) else {
+                errorMessage = "最寄りのICが見つかりませんでした。"
+                return
+            }
+            errorMessage = nil
+            onSelect(nearest.node, placeName)
+            dismiss()
+        } catch {
+            errorMessage = "最寄りのICを取得できませんでした。"
+        }
+    }
+
+    private func searchICs() async {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else {
+            icResults = []
+            return
+        }
+        // 入力のたびに叩かないよう少し待つ（キャンセルされたら中断）。
+        try? await Task.sleep(for: .milliseconds(300))
+        if Task.isCancelled { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            icResults = try await client.searchNodes(query: q)
+            errorMessage = nil
+        } catch {
+            if Task.isCancelled { return }
+            icResults = []
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+}
+
+// MARK: - キーボードの片付け
+
+extension View {
+    /// 余白をタップしたらキーボードを閉じる（完了ボタンは付けない方針）。
+    /// 他のタップ操作と競合しないよう simultaneous に付ける。
+    func dismissKeyboardOnBackgroundTap() -> some View {
+        simultaneousGesture(
+            TapGesture().onEnded {
+                UIApplication.shared.sendAction(
+                    #selector(UIResponder.resignFirstResponder),
+                    to: nil, from: nil, for: nil
+                )
+            }
+        )
+    }
+}
