@@ -34,6 +34,8 @@ final class RouteSelection: ObservableObject {
 
     /// 結果画面を表示中か（表示中は上部タブ行が料金タブに切り替わる）。
     @Published var showingResult = false
+    /// 結果画面の出発日時表示（上部ヘッダーのResult見出し右側に出す）。
+    @Published var resultDepartureText: String?
     /// 結果画面の料金タブ（ETC／ETC2.0／通常）。上部タブ行と結果画面で共有。
     @Published var fareMode: FareMode = .etc
 

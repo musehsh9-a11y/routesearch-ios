@@ -66,32 +66,44 @@ struct ResultView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                header
+                // Result見出しは上部ヘッダー側に出す（見本どおり料金タブより上）。
+                // 上部ヘッダーが無い地図シートのときだけ画面内に出す。
                 if !fareTabsInHeader {
+                    header
+                        .padding(.horizontal, 16)
                     fareTabs
                 }
-                routeCard
-                navyBar
-                totalCard
-                perPersonCard
-                breakdownCard
-                if params.hasVia {
-                    Text("経由地ありの料金は、区間ごとの料金の合計です。通算料金と異なる場合があります。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                // カードは画面幅いっぱいにせず、左右に余白を取る（旧アプリの見本に合わせる）。
+                VStack(alignment: .leading, spacing: 10) {
+                    routeCard
+                    navyBar
+                    totalCard
+                    perPersonCard
+                    breakdownCard
+                    if params.hasVia {
+                        Text("経由地ありの料金は、区間ごとの料金の合計です。通算料金と異なる場合があります。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .padding(.horizontal, 44)
             }
-            .padding(.horizontal, 16)
             .padding(.bottom, 16)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Color(.systemBackground))
         .toolbar(.hidden, for: .navigationBar)
         // 表示中は上部タブ行を料金タブに切り替える（戻れば元に戻る）。
         .onAppear {
             selection.fareMode = .etc
-            if fareTabsInHeader { selection.showingResult = true }
+            if fareTabsInHeader {
+                selection.resultDepartureText = "\(Self.dateTimeText(departureDate))-発"
+                selection.showingResult = true
+            }
         }
-        .onDisappear { selection.showingResult = false }
+        .onDisappear {
+            selection.showingResult = false
+            selection.resultDepartureText = nil
+        }
     }
 
     // MARK: - ヘッダー（Result／出発日時）
@@ -100,10 +112,11 @@ struct ResultView: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Result")
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.system(size: 34, weight: .bold))
                 Spacer()
                 Text("\(Self.dateTimeText(departureDate))-発")
                     .font(.subheadline)
+                    .bold()
                     .foregroundStyle(AppPalette.slate)
             }
         }
@@ -141,7 +154,8 @@ struct ResultView: View {
                 .buttonStyle(.plain)
             }
         }
-        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
+        // 見本どおり画面幅いっぱいの帯にする。
+        .background(Color(.systemBackground))
         .shadow(color: .black.opacity(0.06), radius: 8, y: 2)
     }
 

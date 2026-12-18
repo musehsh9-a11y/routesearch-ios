@@ -99,9 +99,25 @@ struct ContentView: View {
 
     private var header: some View {
         VStack(spacing: 12) {
-            Text("RouteSearch")
-                .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(AppPalette.slate)
+            if selection.showingResult {
+                // 結果画面では見本どおり、左に大きく「Result」、右に出発日時。
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Result")
+                        .font(.system(size: 34, weight: .bold))
+                    Spacer()
+                    if let text = selection.resultDepartureText {
+                        Text(text)
+                            .font(.subheadline)
+                            .bold()
+                            .foregroundStyle(AppPalette.slate)
+                    }
+                }
+                .padding(.horizontal, 16)
+            } else {
+                Text("RouteSearch")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(AppPalette.slate)
+            }
 
             // 結果画面のときだけ、タブ行をそのまま料金タブ（ETC／ETC2.0／通常）に置き換える。
             HStack(spacing: 0) {
