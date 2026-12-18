@@ -762,26 +762,52 @@ struct MapSearchView: View {
                 closeButton { closePlaceSelection() }
             }
 
-            VStack(spacing: 7) {
-                resultRow("距離", FareMath.kmText(r.distanceKm))
-                resultRow("高速料金（ETC・\(r.applied.basisLabel)）", FareMath.yenText(etcYen))
+            // 結果画面（Result）と同じ見た目：紺バー＋合計＋内訳
+            HStack(spacing: 8) {
+                if let km = r.distanceKm {
+                    Text("\(Int(km.rounded()))km")
+                    Text("((約)\(Self.durationText(km: km)))")
+                }
+                Spacer()
+                Text("ETC \(FareMath.yenText(etcYen))")
                 if let normal = r.fares.normal, normal != etcYen {
-                    resultRow("通常料金", FareMath.yenText(normal))
-                }
-                resultRow("ガソリン代", FareMath.yenText(gasoline))
-                Divider()
-                HStack {
-                    Text("合計").bold()
-                    Spacer()
-                    Text(FareMath.yenText(total))
-                        .font(.title3)
-                        .bold()
-                        .foregroundStyle(AppPalette.slate)
-                }
-                if p.people > 1, let total {
-                    resultRow("1人あたり（\(p.people)人）", FareMath.yenText(FareMath.perPersonYen(total: total, people: p.people)))
+                    Text("通常 \(FareMath.yenText(normal))")
                 }
             }
+            .font(.subheadline)
+            .bold()
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .frame(height: 48)
+            .background(AppPalette.navy, in: RoundedRectangle(cornerRadius: 14))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(total?.formatted(.number) ?? "—")
+                    .font(.system(size: 32, weight: .bold))
+                    .foregroundStyle(AppPalette.slate)
+                Text("合計金額")
+                    .font(.subheadline)
+                    .bold()
+                    .foregroundStyle(.secondary)
+                if p.people > 1, let total {
+                    Text("一人あたり \(FareMath.yenText(FareMath.perPersonYen(total: total, people: p.people)))（\(p.people)人）")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 16))
+
+            VStack(spacing: 0) {
+                resultBreakdownRow(color: .blue, label: "高速料金(ETC)", value: etcYen)
+                Divider()
+                    .padding(.leading, 34)
+                resultBreakdownRow(color: AppPalette.cyan, label: "ガソリン代", value: gasoline)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+            .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 16))
 
             if p.hasVia {
                 Text("経由地ありの料金は、区間ごとの料金の合計です。通算料金と異なる場合があります。")
@@ -816,15 +842,29 @@ struct MapSearchView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func resultRow(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label).foregroundStyle(.secondary)
+    private func resultBreakdownRow(color: Color, label: String, value: Int?) -> some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 3)
+                .fill(color)
+                .frame(width: 14, height: 14)
+            Text(label)
+                .bold()
+                .foregroundStyle(AppPalette.slate)
             Spacer()
-            Text(value)
+            Text(FareMath.yenText(value))
                 .bold()
                 .foregroundStyle(AppPalette.slate)
         }
         .font(.subheadline)
+        .padding(.vertical, 10)
+    }
+
+    /// 所要時間の目安（距離÷平均84km/h、結果画面と同じ概算）。
+    private static func durationText(km: Double) -> String {
+        let minutes = Int((km / 84.0 * 60).rounded())
+        let h = minutes / 60
+        let m = minutes % 60
+        return h > 0 ? "\(h)時間\(m)分" : "\(m)分"
     }
 
     // MARK: 操作
