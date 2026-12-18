@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 結果画面：旧アプリの Result デザイン。
 /// ETC／ETC2.0／通常タブ、From/Toカード、紺バー（時刻・所要・距離）、
-/// 合計・一人あたり・内訳・料金詳細。
+/// 合計・一人あたり・内訳。
 /// ETC2.0 の料金は API に無いため ETC と同額を表示する。
 struct ResultView: View {
     let loaded: LoadedResult
@@ -72,7 +72,6 @@ struct ResultView: View {
                 totalCard
                 perPersonCard
                 breakdownCard
-                breakdownDetail
                 if params.hasVia {
                     Text("経由地ありの料金は、区間ごとの料金の合計です。通算料金と異なる場合があります。")
                         .font(.caption)
@@ -305,87 +304,6 @@ struct ResultView: View {
                 .foregroundStyle(AppPalette.slate)
         }
         .padding(.vertical, 8)
-    }
-
-    // MARK: - 料金詳細（画面下部に直接表示）
-
-    private var breakdownDetail: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            detailHeader("高速料金")
-            HStack {
-                Text("適用（\(response.applied.basisLabel)）")
-                Spacer()
-                Text(FareMath.yenText(response.applied.etc ?? response.fares.etc)).bold()
-            }
-            .font(.footnote)
-            detailRow("ETC通常", response.fares.etc)
-            detailRow("深夜割引", response.fares.midnight)
-            detailRow("休日割引", response.fares.holiday)
-            detailRow("通常料金", response.fares.normal)
-
-            Divider().padding(.vertical, 2)
-            detailHeader("ガソリン代")
-            HStack {
-                Text("ガソリン代")
-                Spacer()
-                Text(FareMath.yenText(gasolineYen))
-            }
-            .font(.footnote)
-            Text("距離 \(FareMath.kmText(response.distanceKm)) ÷ 燃費 \(params.fuelEconomyKmPerL.formatted(.number.precision(.fractionLength(1)))) km/L × \(params.fuelPriceYenPerL)円/L")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            if !response.breakdown.isEmpty {
-                Divider().padding(.vertical, 2)
-                detailHeader("路線別の内訳（通常料金の按分）")
-                ForEach(response.breakdown) { row in
-                    HStack {
-                        Text(row.routeName)
-                        Text(FareMath.kmText(row.km))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text(FareMath.yenText(row.fareShare))
-                    }
-                    .font(.footnote)
-                }
-            } else if response.source == "published" {
-                Divider().padding(.vertical, 2)
-                detailHeader("路線別の内訳")
-                Text("この区間は公表料金表のデータのため、路線別の内訳はありません。")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            if response.passed.count > 2 {
-                Divider().padding(.vertical, 2)
-                detailHeader("通過IC（\(response.passed.count)）")
-                Text(response.passed.map(\.name).joined(separator: " → "))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(12)
-        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14))
-        .shadow(color: .black.opacity(0.06), radius: 10, y: 3)
-    }
-
-    private func detailHeader(_ title: String) -> some View {
-        Text(title)
-            .font(.footnote)
-            .bold()
-            .foregroundStyle(.secondary)
-    }
-
-    @ViewBuilder
-    private func detailRow(_ label: String, _ value: Int?) -> some View {
-        if let value {
-            HStack {
-                Text(label).foregroundStyle(.secondary)
-                Spacer()
-                Text(FareMath.yenText(value)).foregroundStyle(.secondary)
-            }
-            .font(.footnote)
-        }
     }
 
     // MARK: - 日時フォーマット
