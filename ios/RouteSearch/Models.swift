@@ -253,7 +253,7 @@ struct SearchParams: Codable, Hashable {
     /// 地点そのものの座標。ICを直接選んだ場合はICの座標。
     var fromCoordinate: PlaceCoordinate?
     var viaCoordinate: PlaceCoordinate?
-    var toCoordinate: PlaceCoordinate?""
+    var toCoordinate: PlaceCoordinate?
     var vehicleClass: VehicleClass = .ordinary
     var useDeparture: Bool = true
     var departure: Date = Date()
@@ -308,7 +308,7 @@ extension SearchParams {
         toPlaceName = try c.decodeIfPresent(String.self, forKey: .toPlaceName) ?? ""
         fromCoordinate = try c.decodeIfPresent(PlaceCoordinate.self, forKey: .fromCoordinate)
         viaCoordinate = try c.decodeIfPresent(PlaceCoordinate.self, forKey: .viaCoordinate)
-        toCoordinate = try c.decodeIfPresent(PlaceCoordinate.self, forKey: .toCoordinate)""
+        toCoordinate = try c.decodeIfPresent(PlaceCoordinate.self, forKey: .toCoordinate)
         vehicleClass = try c.decodeIfPresent(VehicleClass.self, forKey: .vehicleClass) ?? .ordinary
         useDeparture = try c.decodeIfPresent(Bool.self, forKey: .useDeparture) ?? true
         departure = try c.decodeIfPresent(Date.self, forKey: .departure) ?? Date()
