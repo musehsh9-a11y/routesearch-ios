@@ -1,5 +1,7 @@
 import Combine
+import CoreLocation
 import Foundation
+import MapKit
 
 enum APIError: LocalizedError {
     case httpStatus(Int, String?)
@@ -147,27 +149,86 @@ final class FareRunner: ObservableObject {
                 leg1.toId = params.viaId
                 leg1.toName = params.viaName
                 leg1.toRouteName = params.viaRouteName
+                leg1.toPlaceName = params.viaPlaceName
+                leg1.toCoordinate = params.viaCoordinate
                 leg1.viaId = ""
                 leg1.viaName = ""
                 leg1.viaRouteName = ""
+                leg1.viaPlaceName = ""
+                leg1.viaCoordinate = nil
                 var leg2 = params
                 leg2.fromId = params.viaId
                 leg2.fromName = params.viaName
                 leg2.fromRouteName = params.viaRouteName
+                leg2.fromPlaceName = params.viaPlaceName
+                leg2.fromCoordinate = params.viaCoordinate
                 leg2.viaId = ""
                 leg2.viaName = ""
                 leg2.viaRouteName = ""
-                let r1 = try await client.fetchFare(params: leg1)
-                let r2 = try await client.fetchFare(params: leg2)
+                leg2.viaPlaceName = ""
+                leg2.viaCoordinate = nil
+                let r1 = try await fetchLeg(params: leg1)
+                let r2 = try await fetchLeg(params: leg2)
                 response = Self.combine(r1, r2, params: params)
             } else {
-                response = try await client.fetchFare(params: params)
+                response = try await fetchLeg(params: params)
             }
             onSuccess?(response)
             result = LoadedResult(response: response, params: params)
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
+    }
+
+    /// 1区間を引く。最寄りICが同じ近距離区間は高速に乗らないので、
+    /// 料金0円（APIが同ICで0円を返す）に、2地点間の下道距離を付ける。
+    /// ガソリン代はこの距離から通常どおり計算される。
+    private func fetchLeg(params: SearchParams) async throws -> FareResponse {
+        let response = try await client.fetchFare(params: params)
+        guard params.fromId == params.toId,
+              let from = params.fromCoordinate,
+              let to = params.toCoordinate
+        else { return response }
+        let km = await Self.localDistanceKm(from: from, to: to)
+        return FareResponse(
+            from: response.from,
+            to: response.to,
+            vehicleClass: response.vehicleClass,
+            source: response.source,
+            distanceKm: km,
+            fares: response.fares,
+            conditions: response.conditions,
+            applied: response.applied,
+            breakdown: response.breakdown,
+            passed: response.passed,
+            dataVersion: response.dataVersion
+        )
+    }
+
+    /// 下道の距離。MapKitの自動車経路が取れればその距離、
+    /// 取れなければ直線距離。
+    private static func localDistanceKm(
+        from: PlaceCoordinate, to: PlaceCoordinate
+    ) async -> Double {
+        let straight = CLLocation(latitude: from.lat, longitude: from.lon)
+            .distance(from: CLLocation(latitude: to.lat, longitude: to.lon)) / 1000
+        guard straight > 0.01 else { return 0 }
+        let request = MKDirections.Request()
+        request.source = MKMapItem(
+            placemark: MKPlacemark(
+                coordinate: CLLocationCoordinate2D(latitude: from.lat, longitude: from.lon)
+            )
+        )
+        request.destination = MKMapItem(
+            placemark: MKPlacemark(
+                coordinate: CLLocationCoordinate2D(latitude: to.lat, longitude: to.lon)
+            )
+        )
+        request.transportType = .automobile
+        if let route = try? await MKDirections(request: request).calculate().routes.first {
+            return route.distance / 1000
+        }
+        return straight
     }
 
     /// 2区間の応答を1つに合算する。内訳は同一路線をマージし、

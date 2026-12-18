@@ -63,18 +63,21 @@ struct MapSearchView: View {
             p.fromName = n.name
             p.fromRouteName = n.routeName
             p.fromPlaceName = selection.fromPlace ?? ""
+            p.fromCoordinate = selection.fromCoordinate
         }
         if let n = selection.viaNode {
             p.viaId = n.nodeId
             p.viaName = n.name
             p.viaRouteName = n.routeName
             p.viaPlaceName = selection.viaPlace ?? ""
+            p.viaCoordinate = selection.viaCoordinate
         }
         if let n = selection.toNode {
             p.toId = n.nodeId
             p.toName = n.name
             p.toRouteName = n.routeName
             p.toPlaceName = selection.toPlace ?? ""
+            p.toCoordinate = selection.toCoordinate
         }
         p.vehicleClass = selection.vehicleClass
         p.useDeparture = selection.useDeparture
@@ -201,8 +204,8 @@ struct MapSearchView: View {
         }
         .padding(.top, 22)
         .sheet(item: $pickerTarget) { target in
-            NodePickerView(title: target.title) { node, place in
-                selection.set(target, node: node, place: place)
+            NodePickerView(title: target.title) { node, place, coordinate in
+                selection.set(target, node: node, place: place, coordinate: coordinate)
                 showPanel = true
             }
         }
@@ -935,7 +938,7 @@ struct MapSearchView: View {
             return
         }
         pinKm = nearest.km
-        selection.set(.to, node: nearest.node, place: pinName)
+        selection.set(.to, node: nearest.node, place: pinName, coordinate: PlaceCoordinate(lat: coordinate.latitude, lon: coordinate.longitude))
         if selection.fromNode == nil {
             await setFromCurrentLocation()
         }
@@ -948,7 +951,7 @@ struct MapSearchView: View {
             latitude: coordinate.latitude,
             longitude: coordinate.longitude
         ) else { return }
-        selection.set(.from, node: nearest.node, place: "現在地")
+        selection.set(.from, node: nearest.node, place: "現在地", coordinate: PlaceCoordinate(lat: coordinate.latitude, lon: coordinate.longitude))
         if selection.toNode != nil {
             showPanel = true
         }

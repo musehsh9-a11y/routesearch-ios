@@ -227,6 +227,13 @@ struct FareResponse: Codable, Hashable {
     }
 }
 
+/// 選んだ地点そのものの座標（最寄りICの座標ではない）。
+/// 最寄りICが同じ近距離区間の下道距離を出すために持つ。
+struct PlaceCoordinate: Codable, Hashable {
+    let lat: Double
+    let lon: Double
+}
+
 // MARK: - 検索条件（履歴・Myコースにも保存する）
 
 struct SearchParams: Codable, Hashable {
@@ -243,6 +250,10 @@ struct SearchParams: Codable, Hashable {
     var fromPlaceName: String = ""
     var viaPlaceName: String = ""
     var toPlaceName: String = ""
+    /// 地点そのものの座標。ICを直接選んだ場合はICの座標。
+    var fromCoordinate: PlaceCoordinate?
+    var viaCoordinate: PlaceCoordinate?
+    var toCoordinate: PlaceCoordinate?""
     var vehicleClass: VehicleClass = .ordinary
     var useDeparture: Bool = true
     var departure: Date = Date()
@@ -253,8 +264,8 @@ struct SearchParams: Codable, Hashable {
     var hasVia: Bool { !viaId.isEmpty }
 
     var isReady: Bool {
-        !fromId.isEmpty && !toId.isEmpty && fromId != toId
-            && (!hasVia || (viaId != fromId && viaId != toId))
+        // 最寄りICが同じ近距離でも検索できる（高速料金0円・下道だけ）。
+        !fromId.isEmpty && !toId.isEmpty
     }
 
     var displayFrom: String { fromPlaceName.isEmpty ? fromName : fromPlaceName }
@@ -295,6 +306,9 @@ extension SearchParams {
         fromPlaceName = try c.decodeIfPresent(String.self, forKey: .fromPlaceName) ?? ""
         viaPlaceName = try c.decodeIfPresent(String.self, forKey: .viaPlaceName) ?? ""
         toPlaceName = try c.decodeIfPresent(String.self, forKey: .toPlaceName) ?? ""
+        fromCoordinate = try c.decodeIfPresent(PlaceCoordinate.self, forKey: .fromCoordinate)
+        viaCoordinate = try c.decodeIfPresent(PlaceCoordinate.self, forKey: .viaCoordinate)
+        toCoordinate = try c.decodeIfPresent(PlaceCoordinate.self, forKey: .toCoordinate)""
         vehicleClass = try c.decodeIfPresent(VehicleClass.self, forKey: .vehicleClass) ?? .ordinary
         useDeparture = try c.decodeIfPresent(Bool.self, forKey: .useDeparture) ?? true
         departure = try c.decodeIfPresent(Date.self, forKey: .departure) ?? Date()

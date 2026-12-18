@@ -26,18 +26,21 @@ struct SearchView: View {
             p.fromName = n.name
             p.fromRouteName = n.routeName
             p.fromPlaceName = selection.fromPlace ?? ""
+            p.fromCoordinate = selection.fromCoordinate
         }
         if let n = selection.viaNode {
             p.viaId = n.nodeId
             p.viaName = n.name
             p.viaRouteName = n.routeName
             p.viaPlaceName = selection.viaPlace ?? ""
+            p.viaCoordinate = selection.viaCoordinate
         }
         if let n = selection.toNode {
             p.toId = n.nodeId
             p.toName = n.name
             p.toRouteName = n.routeName
             p.toPlaceName = selection.toPlace ?? ""
+            p.toCoordinate = selection.toCoordinate
         }
         p.vehicleClass = selection.vehicleClass
         p.useDeparture = selection.useDeparture
@@ -76,8 +79,8 @@ struct SearchView: View {
                 Text(runner.errorMessage ?? "")
             }
             .sheet(item: $pickerTarget) { target in
-                NodePickerView(title: target.title) { node, place in
-                    selection.set(target, node: node, place: place)
+                NodePickerView(title: target.title) { node, place, coordinate in
+                    selection.set(target, node: node, place: place, coordinate: coordinate)
                 }
             }
             .sheet(isPresented: $showDateSheet) {
@@ -549,7 +552,7 @@ struct VehicleSheet: View {
 /// 地名と現在地は最寄りICに変換して返す。
 struct NodePickerView: View {
     let title: String
-    let onSelect: (NodeDTO, String?) -> Void
+    let onSelect: (NodeDTO, String?, PlaceCoordinate?) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var completer = PlaceCompleter()
@@ -610,7 +613,7 @@ struct NodePickerView: View {
                     Section("IC・JCT") {
                         ForEach(icResults) { node in
                             Button {
-                                onSelect(node, nil)
+                                onSelect(node, nil, nil)
                                 dismiss()
                             } label: {
                                 HStack {
@@ -693,7 +696,7 @@ struct NodePickerView: View {
                 return
             }
             errorMessage = nil
-            onSelect(nearest.node, placeName)
+            onSelect(nearest.node, placeName, PlaceCoordinate(lat: coordinate.latitude, lon: coordinate.longitude))
             dismiss()
         } catch {
             errorMessage = "最寄りのICを取得できませんでした。"

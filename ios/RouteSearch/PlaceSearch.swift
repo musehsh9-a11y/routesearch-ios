@@ -22,6 +22,9 @@ final class RouteSelection: ObservableObject {
     @Published var fromPlace: String?
     @Published var viaPlace: String?
     @Published var toPlace: String?
+    @Published var fromCoordinate: PlaceCoordinate?
+    @Published var viaCoordinate: PlaceCoordinate?
+    @Published var toCoordinate: PlaceCoordinate?
 
     /// 検索条件（入力タブとMapタブで共有する）。
     @Published var vehicleClass: VehicleClass = .ordinary
@@ -46,12 +49,19 @@ final class RouteSelection: ObservableObject {
         }
     }
 
-    func set(_ target: Target, node: NodeDTO, place: String?) {
+    func set(
+        _ target: Target, node: NodeDTO, place: String?,
+        coordinate: PlaceCoordinate? = nil
+    ) {
+        // 座標が渡されなければIC自体の座標を使う（IC直接選択時）。
+        let coord = coordinate ?? node.lat.flatMap { lat in
+            node.lon.map { PlaceCoordinate(lat: lat, lon: $0) }
+        }
         switch target {
-        case .from: fromNode = node; fromPlace = place
-        case .via: viaNode = node; viaPlace = place
+        case .from: fromNode = node; fromPlace = place; fromCoordinate = coord
+        case .via: viaNode = node; viaPlace = place; viaCoordinate = coord
         case .to:
-            toNode = node; toPlace = place
+            toNode = node; toPlace = place; toCoordinate = coord
             // 新しい行き先を選んだら、前の検索の経由地は引き継がない。
             clearVia()
         }
@@ -80,20 +90,22 @@ final class RouteSelection: ObservableObject {
 
     func clear(_ target: Target) {
         switch target {
-        case .from: fromNode = nil; fromPlace = nil
+        case .from: fromNode = nil; fromPlace = nil; fromCoordinate = nil
         case .via: clearVia()
-        case .to: toNode = nil; toPlace = nil
+        case .to: toNode = nil; toPlace = nil; toCoordinate = nil
         }
     }
 
     func clearVia() {
         viaNode = nil
         viaPlace = nil
+        viaCoordinate = nil
     }
 
     func swapFromTo() {
         Swift.swap(&fromNode, &toNode)
         Swift.swap(&fromPlace, &toPlace)
+        Swift.swap(&fromCoordinate, &toCoordinate)
     }
 }
 
