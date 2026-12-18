@@ -236,22 +236,24 @@ struct ResultView: View {
 
     // MARK: - 紺バー（出発 ▶ 到着・所要・距離）
 
-    private var navyBar: some View {
-        HStack(spacing: 8) {
-            Text(Self.timeText(departureDate))
-            Image(systemName: "play.fill")
-                .font(.caption2)
-            if let arrivalDate {
-                Text("(約)\(Self.timeText(arrivalDate))")
-            }
-            if let durationMinutes {
-                Text("約\(Self.durationText(minutes: durationMinutes))")
-            }
-            Spacer()
-            if let km = response.distanceKm {
-                Text("\(Int(km.rounded()))km")
-            }
+    /// 紺バーの表記: 「0:32 → 5:11頃（約4時間39分）・391km」
+    private var navyBarText: String {
+        var text = Self.shortTimeText(departureDate)
+        if let arrivalDate {
+            text += " → \(Self.shortTimeText(arrivalDate))頃"
         }
+        if let durationMinutes {
+            text += "（約\(Self.durationText(minutes: durationMinutes))）"
+        }
+        if let km = response.distanceKm {
+            text += "・\(Int(km.rounded()))km"
+        }
+        return text
+    }
+
+    private var navyBar: some View {
+        Text(navyBarText)
+            .frame(maxWidth: .infinity, alignment: .leading)
         // 時刻・所要・距離を改行させず1行に収める。
         .font(.footnote)
         .bold()
@@ -373,6 +375,17 @@ struct ResultView: View {
 
     private static func timeText(_ date: Date) -> String {
         timeFormatter.string(from: date)
+    }
+
+    private static let shortTimeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ja_JP")
+        f.dateFormat = "H:mm"
+        return f
+    }()
+
+    private static func shortTimeText(_ date: Date) -> String {
+        shortTimeFormatter.string(from: date)
     }
 
     private static func durationText(minutes: Int) -> String {
