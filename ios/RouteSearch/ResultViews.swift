@@ -223,9 +223,9 @@ struct ResultView: View {
     private func actionLabel(icon: String, title: String, color: Color) -> some View {
         VStack(spacing: 3) {
             Image(systemName: icon)
-                .font(.system(size: 24))
+                .font(.system(size: 17))
             Text(title)
-                .font(.subheadline)
+                .font(.footnote)
                 .bold()
         }
         .foregroundStyle(color)
