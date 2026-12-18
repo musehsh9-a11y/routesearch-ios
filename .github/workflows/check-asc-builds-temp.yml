@@ -1,0 +1,92 @@
+name: Check ASC builds (temp)
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query App Store Connect builds
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+        run: |
+          pip install -q pyjwt cryptography
+          python3 - <<'PY'
+          import os, time, json, base64, urllib.request, urllib.parse
+          import jwt
+
+          key = os.environ["KEY_CONTENT"].strip()
+          if "BEGIN" not in key:
+              try:
+                  decoded = base64.b64decode(key).decode()
+                  if "BEGIN" in decoded:
+                      key = decoded
+              except Exception:
+                  pass
+          key = key.replace("\\n", "\n")
+          token = jwt.encode(
+              {"iss": os.environ["ISSUER_ID"], "iat": int(time.time()),
+               "exp": int(time.time()) + 900, "aud": "appstoreconnect-v1"},
+              key, algorithm="ES256", headers={"kid": os.environ["KEY_ID"]})
+
+          def get(path):
+              req = urllib.request.Request(
+                  "https://api.appstoreconnect.apple.com" + path,
+                  headers={"Authorization": "Bearer " + token})
+              try:
+                  with urllib.request.urlopen(req) as r:
+                      return json.load(r)
+              except urllib.error.HTTPError as e:
+                  print("HTTP", e.code, path)
+                  print(e.read().decode()[:1000])
+                  return {}
+
+          app_id = "6458345949"
+          app = get(f"/v1/apps/{app_id}")
+          a = app.get("data", {}).get("attributes", {})
+          print("APP:", a.get("name"), a.get("bundleId"), a.get("sku"))
+
+          q = urllib.parse.urlencode({
+              "filter[app]": app_id, "sort": "-uploadedDate", "limit": "10",
+              "include": "preReleaseVersion,betaGroups,buildBetaDetail"})
+          builds = get("/v1/builds?" + q)
+          included = {(i["type"], i["id"]): i.get("attributes", {})
+                      for i in builds.get("included", [])}
+          for b in builds.get("data", []):
+              at = b["attributes"]
+              rel = b.get("relationships", {})
+              ver = ""
+              prv = rel.get("preReleaseVersion", {}).get("data")
+              if prv:
+                  ver = included.get((prv["type"], prv["id"]), {}).get("version", "")
+              groups = []
+              for g in rel.get("betaGroups", {}).get("data", []) or []:
+                  ga = included.get((g["type"], g["id"]), {})
+                  groups.append(f"{ga.get('name')}(internal={ga.get('isInternalGroup')})")
+              detail = {}
+              bd = rel.get("buildBetaDetail", {}).get("data")
+              if bd:
+                  detail = included.get((bd["type"], bd["id"]), {})
+              print("BUILD version=%s build=%s state=%s uploaded=%s expired=%s "
+                    "minOS=%s groups=%s internalState=%s externalState=%s" % (
+                      ver, at.get("version"), at.get("processingState"),
+                      at.get("uploadedDate"), at.get("expired"),
+                      at.get("minOsVersion"), groups or "NONE",
+                      detail.get("internalBuildState"),
+                      detail.get("externalBuildState")))
+
+          groups = get(f"/v1/apps/{app_id}/betaGroups?limit=50")
+          for g in groups.get("data", []):
+              ga = g["attributes"]
+              print("GROUP:", ga.get("name"), "internal=", ga.get("isInternalGroup"),
+                    "publicLink=", ga.get("publicLinkEnabled"))
+          if not groups.get("data"):
+              print("GROUP: none")
+
+          versions = get(f"/v1/apps/{app_id}/appStoreVersions?limit=5")
+          for v in versions.get("data", []):
+              va = v["attributes"]
+              print("STORE_VERSION:", va.get("versionString"), va.get("appStoreState"),
+                    va.get("platform"))
+          PY
