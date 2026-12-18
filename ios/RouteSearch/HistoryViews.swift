@@ -283,7 +283,7 @@ struct MyCoursesView: View {
                         ContentUnavailableView(
                             "Myコースがありません",
                             systemImage: "heart",
-                            description: Text("履歴のハート、または結果画面の「Myコースに保存」から登録できます")
+                            description: Text("履歴のハートから登録できます")
                         )
                     } else {
                         List {
