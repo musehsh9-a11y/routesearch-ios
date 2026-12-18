@@ -24,14 +24,17 @@ jobs:
               for a in det.get("buildActions", []):
                   print("  ", a.get("name"), a.get("status"))
                   if a.get("status") == "failed":
-                      print("   keys:", sorted(a.keys()))
-                      url = a.get("logUrl") or a.get("log_url")
-                      print("   logUrl:", url)
-                      if url:
+                      print("   action id:", a.get("_id"))
+                      print("   subactions:", json.dumps(a.get("subactions"))[:2000])
+                      for path in [f"/builds/{b['_id']}/logs/{a['_id']}",
+                                   f"/builds/{b['_id']}/actions/{a['_id']}/logs"]:
                           try:
-                              with urllib.request.urlopen(url) as resp:
+                              r = urllib.request.Request("https://api.codemagic.io" + path,
+                                                         headers={"x-auth-token": tok})
+                              with urllib.request.urlopen(r) as resp:
                                   text = resp.read().decode("utf-8", "replace")
-                              print(text[-6000:])
+                              print("   LOG", path, text[-8000:])
+                              break
                           except Exception as e:
-                              print("   log fetch error:", e)
+                              print("   log fetch error:", path, e)
           PY
