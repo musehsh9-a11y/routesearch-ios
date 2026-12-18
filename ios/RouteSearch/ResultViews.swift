@@ -14,9 +14,10 @@ struct ResultView: View {
     @State private var people: Int
     @State private var searchedAt = Date()
 
-    init(loaded: LoadedResult, selection: RouteSelection) {
+    init(loaded: LoadedResult, selection: RouteSelection, fareTabsInHeader: Bool = true) {
         self.loaded = loaded
         self.selection = selection
+        self.fareTabsInHeader = fareTabsInHeader
         _people = State(initialValue: max(1, loaded.params.people))
     }
 
