@@ -6,6 +6,13 @@ import SwiftUI
 
 // MARK: - 出発／経由／到着の選択状態（入力タブとMapタブで共有）
 
+/// 結果画面の料金タブ。
+enum FareMode: String, CaseIterable {
+    case etc = "ETC"
+    case etc2 = "ETC2.0"
+    case normal = "通常"
+}
+
 /// 選択中の地点。ICを直接選んだ場合は node のみ、場所（地名・現在地）で
 /// 選んだ場合は place に表示名が入り、node は最寄りICになる。
 final class RouteSelection: ObservableObject {
@@ -22,8 +29,10 @@ final class RouteSelection: ObservableObject {
     @Published var useDeparture = false
     @Published var departure = Date()
 
-    /// 結果画面を表示中か（表示中は上部ヘッダーを「高速料金」に切り替える）。
+    /// 結果画面を表示中か（表示中は上部タブ行が料金タブに切り替わる）。
     @Published var showingResult = false
+    /// 結果画面の料金タブ（ETC／ETC2.0／通常）。上部タブ行と結果画面で共有。
+    @Published var fareMode: FareMode = .etc
 
     enum Target: String, Identifiable {
         case from, via, to

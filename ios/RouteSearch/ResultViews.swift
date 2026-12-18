@@ -7,8 +7,10 @@ import SwiftUI
 struct ResultView: View {
     let loaded: LoadedResult
     @ObservedObject var selection: RouteSelection
+    /// true: 料金タブは上部タブ行に出る（入力・履歴・Myコースからの遷移）。
+    /// false: 上部タブ行が無い画面（地図シート）なので画面内に料金タブを出す。
+    var fareTabsInHeader = true
 
-    @State private var mode: FareMode = .etc
     @State private var people: Int
     @State private var searchedAt = Date()
 
@@ -21,18 +23,14 @@ struct ResultView: View {
     private var response: FareResponse { loaded.response }
     private var params: SearchParams { loaded.params }
 
-    private enum FareMode: String, CaseIterable {
-        case etc = "ETC"
-        case etc2 = "ETC2.0"
-        case normal = "通常"
-    }
-
     private func tollYen(for mode: FareMode) -> Int? {
         switch mode {
         case .etc, .etc2: return response.applied.etc ?? response.fares.etc
         case .normal: return response.fares.normal
         }
     }
+
+    private var mode: FareMode { selection.fareMode }
 
     private var tollYen: Int? { tollYen(for: mode) }
 
@@ -68,7 +66,9 @@ struct ResultView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 header
-                fareTabs
+                if !fareTabsInHeader {
+                    fareTabs
+                }
                 routeCard
                 navyBar
                 totalCard
@@ -85,8 +85,11 @@ struct ResultView: View {
         }
         .background(Color(.systemGroupedBackground))
         .toolbar(.hidden, for: .navigationBar)
-        // 表示中は上部ヘッダーを「高速料金」に切り替える（戻れば元に戻る）。
-        .onAppear { selection.showingResult = true }
+        // 表示中は上部タブ行を料金タブに切り替える（戻れば元に戻る）。
+        .onAppear {
+            selection.fareMode = .etc
+            if fareTabsInHeader { selection.showingResult = true }
+        }
         .onDisappear { selection.showingResult = false }
     }
 
@@ -111,7 +114,7 @@ struct ResultView: View {
         HStack(spacing: 0) {
             ForEach(FareMode.allCases, id: \.self) { m in
                 Button {
-                    mode = m
+                    selection.fareMode = m
                 } label: {
                     VStack(spacing: 2) {
                         Text(m.rawValue)

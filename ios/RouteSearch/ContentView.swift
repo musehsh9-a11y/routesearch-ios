@@ -92,54 +92,46 @@ struct ContentView: View {
     }
 
     private var header: some View {
-        Group {
-            if selection.showingResult {
-                // 結果画面のときだけ、タイトル＋タブの代わりに「高速料金」。
-                Text("高速料金")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(AppPalette.slate)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 10)
-                    .padding(.bottom, 12)
-                    .overlay(alignment: .bottom) {
-                        Rectangle()
-                            .fill(Color(.separator))
-                            .frame(height: 0.5)
-                    }
-            } else {
-                VStack(spacing: 12) {
-                    Text("RouteSearch")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(AppPalette.slate)
+        VStack(spacing: 12) {
+            Text("RouteSearch")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(AppPalette.slate)
 
-                    HStack(spacing: 0) {
-                        ForEach(TopTab.allCases, id: \.self) { t in
-                            segment(t)
+            // 結果画面のときだけ、タブ行をそのまま料金タブ（ETC／ETC2.0／通常）に置き換える。
+            HStack(spacing: 0) {
+                if selection.showingResult {
+                    ForEach(FareMode.allCases, id: \.self) { m in
+                        segment(title: m.rawValue, selected: selection.fareMode == m) {
+                            selection.fareMode = m
                         }
                     }
-                    .overlay(alignment: .bottom) {
-                        Rectangle()
-                            .fill(Color(.separator))
-                            .frame(height: 0.5)
+                } else {
+                    ForEach(TopTab.allCases, id: \.self) { t in
+                        segment(title: t.rawValue, selected: topTab == t) {
+                            topTab = t
+                        }
                     }
                 }
-                .padding(.top, 10)
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(Color(.separator))
+                    .frame(height: 0.5)
             }
         }
+        .padding(.top, 10)
         .background(Color(.systemBackground))
     }
 
-    private func segment(_ t: TopTab) -> some View {
-        Button {
-            topTab = t
-        } label: {
+    private func segment(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             VStack(spacing: 9) {
-                Text(t.rawValue)
+                Text(title)
                     .font(.subheadline)
                     .bold()
-                    .foregroundStyle(topTab == t ? AppPalette.slate : .gray)
+                    .foregroundStyle(selected ? AppPalette.slate : .gray)
                 ZStack {
-                    if topTab == t {
+                    if selected {
                         Rectangle()
                             .fill(AppPalette.tabGradient)
                             .frame(height: 4)

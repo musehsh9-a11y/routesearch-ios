@@ -222,7 +222,7 @@ struct MapSearchView: View {
         }
         .sheet(item: $fullResult) { loaded in
             NavigationStack {
-                ResultView(loaded: loaded, selection: selection)
+                ResultView(loaded: loaded, selection: selection, fareTabsInHeader: false)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("閉じる") { fullResult = nil }
