@@ -288,6 +288,35 @@ struct MapSearchView: View {
         searchFocused = false
     }
 
+    /// Appleマップ風の閉じるボタン（グレーの丸に×）。
+    private func closeButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.secondary)
+                .frame(width: 32, height: 32)
+                .background(Color(.systemGray5), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("閉じる")
+    }
+
+    /// 場所の選択を解除して検索シートの初期状態（検索欄＋周辺を検索）に戻る。
+    /// ピンも消す。From/Toの選択自体は入力タブと共有なので残す。
+    private func closePlaceSelection() {
+        pin = nil
+        pinName = nil
+        pinCategory = nil
+        pinKm = nil
+        featureSelection = nil
+        nearestFailed = false
+        outsideJapan = false
+        showPanel = false
+        runner.result = nil
+        resetSearchState()
+        sheetDetent = .medium
+    }
+
     // MARK: 検索ヘッダー（Appleマップ式：検索欄＋横の丸×ボタン）
 
     /// 丸×ボタンを出す条件：検索欄にフォーカス中／入力あり／カテゴリ結果表示中。
@@ -583,6 +612,7 @@ struct MapSearchView: View {
                     }
                 }
                 Spacer()
+                closeButton { closePlaceSelection() }
             }
 
             conditionsRow
@@ -717,15 +747,19 @@ struct MapSearchView: View {
         )
         let total: Int? = etcYen.map { $0 + (gasoline ?? 0) }
         return VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(p.routeTitle)
-                    .font(.headline)
-                    .foregroundStyle(AppPalette.slate)
-                if p.hasPlaceNames {
-                    Text("IC区間：\(p.icRouteTitle)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(p.routeTitle)
+                        .font(.headline)
+                        .foregroundStyle(AppPalette.slate)
+                    if p.hasPlaceNames {
+                        Text("IC区間：\(p.icRouteTitle)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                Spacer()
+                closeButton { closePlaceSelection() }
             }
 
             VStack(spacing: 7) {
