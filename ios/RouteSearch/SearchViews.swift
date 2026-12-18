@@ -447,7 +447,7 @@ struct DepartureSheet: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, 24)
 
             DatePicker("", selection: $draftDate, displayedComponents: [.date, .hourAndMinute])
                 .datePickerStyle(.wheel)

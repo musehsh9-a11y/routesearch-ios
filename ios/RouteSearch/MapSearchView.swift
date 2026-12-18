@@ -100,6 +100,7 @@ struct MapSearchView: View {
                 sheetContent
                     .presentationDetents([.medium, .large], selection: $sheetDetent)
                     .presentationDragIndicator(.visible)
+                    .presentationCornerRadius(20)
                     .presentationBackground(Color(.systemBackground))
                     .presentationBackgroundInteraction(.enabled(upThrough: .medium))
             }
@@ -181,7 +182,7 @@ struct MapSearchView: View {
             }
             panelContent
         }
-        .padding(.top, showsSearchBar ? 6 : 20)
+        .padding(.top, 22)
         .sheet(item: $pickerTarget) { target in
             NodePickerView(title: target.title) { node, place in
                 selection.set(target, node: node, place: place)
