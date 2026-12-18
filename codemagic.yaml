@@ -86,7 +86,7 @@ workflows:
             -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
             -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+            CURRENT_PROJECT_VERSION="$((BUILD_NUMBER + 100))"
       - name: Export .ipa
         script: |
           cat > "$CM_BUILD_DIR/ExportOptions.plist" <<EOF

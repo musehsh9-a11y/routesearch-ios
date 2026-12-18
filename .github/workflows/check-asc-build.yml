@@ -1,0 +1,37 @@
+name: Check ASC Build (temporary)
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query latest builds via ASC API
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+        run: |
+          pip install -q pyjwt cryptography
+          python3 - <<'PY'
+          import os, time, json, urllib.request
+          import jwt
+          now = int(time.time())
+          token = jwt.encode(
+              {"iss": os.environ["ISSUER_ID"], "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"},
+              os.environ["KEY_CONTENT"],
+              algorithm="ES256",
+              headers={"kid": os.environ["KEY_ID"], "typ": "JWT"},
+          )
+          def get(path):
+              req = urllib.request.Request("https://api.appstoreconnect.apple.com" + path,
+                                           headers={"Authorization": f"Bearer {token}"})
+              with urllib.request.urlopen(req) as r:
+                  return json.load(r)
+          apps = get("/v1/apps?filter[bundleId]=myproject.tyari")
+          app_id = apps["data"][0]["id"]
+          print("app_id:", app_id, apps["data"][0]["attributes"].get("name"))
+          builds = get(f"/v1/builds?filter[app]={app_id}&sort=-uploadedDate&limit=5")
+          for b in builds["data"]:
+              a = b["attributes"]
+              print("build", a.get("version"), a.get("processingState"), a.get("uploadedDate"), "expired:", a.get("expired"))
+          PY
