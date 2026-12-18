@@ -38,7 +38,10 @@ final class RouteSelection: ObservableObject {
         switch target {
         case .from: fromNode = node; fromPlace = place
         case .via: viaNode = node; viaPlace = place
-        case .to: toNode = node; toPlace = place
+        case .to:
+            toNode = node; toPlace = place
+            // 新しい行き先を選んだら、前の検索の経由地は引き継がない。
+            clearVia()
         }
     }
 
