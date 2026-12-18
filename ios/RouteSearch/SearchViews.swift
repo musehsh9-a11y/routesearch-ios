@@ -65,7 +65,7 @@ struct SearchView: View {
             .dismissKeyboardOnBackgroundTap()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $runner.result) { loaded in
-                ResultView(loaded: loaded)
+                ResultView(loaded: loaded, selection: selection)
             }
             .alert("検索できませんでした", isPresented: Binding(
                 get: { runner.errorMessage != nil },

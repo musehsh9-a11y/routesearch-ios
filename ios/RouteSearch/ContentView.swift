@@ -92,23 +92,40 @@ struct ContentView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 12) {
-            Text("RouteSearch")
-                .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(AppPalette.slate)
+        Group {
+            if selection.showingResult {
+                // 結果画面のときだけ、タイトル＋タブの代わりに「高速料金」。
+                Text("高速料金")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(AppPalette.slate)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 10)
+                    .padding(.bottom, 12)
+                    .overlay(alignment: .bottom) {
+                        Rectangle()
+                            .fill(Color(.separator))
+                            .frame(height: 0.5)
+                    }
+            } else {
+                VStack(spacing: 12) {
+                    Text("RouteSearch")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(AppPalette.slate)
 
-            HStack(spacing: 0) {
-                ForEach(TopTab.allCases, id: \.self) { t in
-                    segment(t)
+                    HStack(spacing: 0) {
+                        ForEach(TopTab.allCases, id: \.self) { t in
+                            segment(t)
+                        }
+                    }
+                    .overlay(alignment: .bottom) {
+                        Rectangle()
+                            .fill(Color(.separator))
+                            .frame(height: 0.5)
+                    }
                 }
-            }
-            .overlay(alignment: .bottom) {
-                Rectangle()
-                    .fill(Color(.separator))
-                    .frame(height: 0.5)
+                .padding(.top, 10)
             }
         }
-        .padding(.top, 10)
         .background(Color(.systemBackground))
     }
 

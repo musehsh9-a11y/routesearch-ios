@@ -6,13 +6,15 @@ import SwiftUI
 /// ETC2.0 の料金は API に無いため ETC と同額を表示する。
 struct ResultView: View {
     let loaded: LoadedResult
+    @ObservedObject var selection: RouteSelection
 
     @State private var mode: FareMode = .etc
     @State private var people: Int
     @State private var searchedAt = Date()
 
-    init(loaded: LoadedResult) {
+    init(loaded: LoadedResult, selection: RouteSelection) {
         self.loaded = loaded
+        self.selection = selection
         _people = State(initialValue: max(1, loaded.params.people))
     }
 
@@ -83,6 +85,9 @@ struct ResultView: View {
         }
         .background(Color(.systemGroupedBackground))
         .toolbar(.hidden, for: .navigationBar)
+        // 表示中は上部ヘッダーを「高速料金」に切り替える（戻れば元に戻る）。
+        .onAppear { selection.showingResult = true }
+        .onDisappear { selection.showingResult = false }
     }
 
     // MARK: - ヘッダー（Result／出発日時）

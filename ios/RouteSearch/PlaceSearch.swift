@@ -22,6 +22,9 @@ final class RouteSelection: ObservableObject {
     @Published var useDeparture = false
     @Published var departure = Date()
 
+    /// 結果画面を表示中か（表示中は上部ヘッダーを「高速料金」に切り替える）。
+    @Published var showingResult = false
+
     enum Target: String, Identifiable {
         case from, via, to
         var id: String { rawValue }

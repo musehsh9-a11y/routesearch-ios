@@ -246,7 +246,7 @@ struct HistoryView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $runner.result) { loaded in
-                ResultView(loaded: loaded)
+                ResultView(loaded: loaded, selection: selection)
             }
             .overlay {
                 if runner.isLoading { ProgressView() }
@@ -335,7 +335,7 @@ struct MyCoursesView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $runner.result) { loaded in
-                ResultView(loaded: loaded)
+                ResultView(loaded: loaded, selection: selection)
             }
             .overlay {
                 if runner.isLoading { ProgressView() }
