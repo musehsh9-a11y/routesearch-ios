@@ -52,7 +52,7 @@ struct SearchView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    routeCard
+                    RouteCardView(selection: selection) { pickerTarget = $0 }
                     vehicleFuelColumns
                     datePill
                     searchButton
@@ -103,163 +103,6 @@ struct SearchView: View {
             await runner.run(params: p) { response in
                 store.recordSearch(params: p, response: response)
             }
-        }
-    }
-
-    // MARK: - From／経由／To カード
-
-    private var routeCard: some View {
-        VStack(spacing: 0) {
-            nodeRow(label: "From", node: selection.fromNode, place: selection.fromPlace, placeholder: "出発地を選択") {
-                pickerTarget = .from
-            }
-            connector
-            viaArea
-            connector
-            nodeRow(label: "To", node: selection.toNode, place: selection.toPlace, placeholder: "到着地を選択") {
-                pickerTarget = .to
-            }
-        }
-        .padding(.vertical, 8)
-        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(0.06), radius: 10, y: 3)
-        // 入れ替えボタン：カードの右側、FromとToのちょうど真ん中の高さ。
-        .overlay(alignment: .trailing) {
-            Button {
-                selection.swapFromTo()
-            } label: {
-                Image(systemName: "arrow.up.arrow.down")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(AppPalette.slate)
-                    .frame(width: 40, height: 40)
-                    .contentShape(Rectangle())
-            }
-            .padding(.trailing, 52)
-            .disabled(selection.fromNode == nil && selection.toNode == nil)
-        }
-    }
-
-    /// ドットとドットの間をつなぐ点線。
-    private var connector: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                Path { path in
-                    path.move(to: CGPoint(x: 5, y: 0))
-                    path.addLine(to: CGPoint(x: 5, y: 10))
-                }
-                .stroke(
-                    Color.gray,
-                    style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [0.1, 5])
-                )
-            }
-            .frame(width: 10, height: 10)
-            Spacer()
-        }
-        .padding(.leading, 18)
-    }
-
-    private func nodeRow(
-        label: String,
-        node: NodeDTO?,
-        place: String?,
-        placeholder: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Circle()
-                    .fill(Color.gray)
-                    .frame(width: 10, height: 10)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(label)
-                        .font(.caption)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.gray)
-                    Text(place ?? node?.name ?? placeholder)
-                        .font(.system(size: 19, weight: .bold))
-                        .foregroundStyle(node == nil ? .gray : AppPalette.slate)
-                        .lineLimit(1)
-                    if let place, let node {
-                        Text("最寄りIC：\(node.name)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.gray)
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 7)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// 経由地：未設定なら「追加」行、設定済みなら通常の行＋クリアボタン。
-    @ViewBuilder
-    private var viaArea: some View {
-        if let viaNode = selection.viaNode {
-            HStack(spacing: 12) {
-                Circle()
-                    .fill(Color.gray)
-                    .frame(width: 10, height: 10)
-                Button {
-                    pickerTarget = .via
-                } label: {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Via")
-                                .font(.caption)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.gray)
-                            Text(selection.viaPlace ?? viaNode.name)
-                                .font(.system(size: 19, weight: .bold))
-                                .foregroundStyle(AppPalette.slate)
-                                .lineLimit(1)
-                            if selection.viaPlace != nil {
-                                Text("最寄りIC：\(viaNode.name)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer()
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    selection.clearVia()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(.gray)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 7)
-        } else {
-            Button {
-                pickerTarget = .via
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "plus.circle")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.gray)
-                        .frame(width: 10)
-                    Text("経由地を追加")
-                        .font(.subheadline)
-                        .foregroundStyle(.gray)
-                    Spacer()
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 4)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
         }
     }
 
@@ -400,6 +243,171 @@ struct SearchView: View {
             )
         }
         .disabled(!params.isReady || runner.isLoading)
+    }
+}
+
+/// From／経由／To カード（入力画面と地図シートで共通）。
+/// 薄グレーの背景の上に白い角丸カード1枚。左にグレーの丸ドットと縦の点線、
+/// 入れ替え（↑↓）はカード内右側・経由地の行の高さに素のアイコンで置く。
+struct RouteCardView: View {
+    @ObservedObject var selection: RouteSelection
+    let onPick: (RouteSelection.Target) -> Void
+
+    // MARK: - From／経由／To カード
+
+    var body: some View {
+        VStack(spacing: 0) {
+            nodeRow(label: "From", node: selection.fromNode, place: selection.fromPlace, placeholder: "出発地を選択") {
+                onPick(.from)
+            }
+            connector
+            viaArea
+            connector
+            nodeRow(label: "To", node: selection.toNode, place: selection.toPlace, placeholder: "到着地を選択") {
+                onPick(.to)
+            }
+        }
+        .padding(.vertical, 8)
+        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 16))
+        .shadow(color: .black.opacity(0.06), radius: 10, y: 3)
+        // 入れ替えボタン：カードの右側、FromとToのちょうど真ん中の高さ。
+        .overlay(alignment: .trailing) {
+            Button {
+                selection.swapFromTo()
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(AppPalette.slate)
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .padding(.trailing, 52)
+            .disabled(selection.fromNode == nil && selection.toNode == nil)
+        }
+    }
+
+    /// ドットとドットの間をつなぐ点線。
+    private var connector: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Path { path in
+                    path.move(to: CGPoint(x: 5, y: 0))
+                    path.addLine(to: CGPoint(x: 5, y: 10))
+                }
+                .stroke(
+                    Color.gray,
+                    style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [0.1, 5])
+                )
+            }
+            .frame(width: 10, height: 10)
+            Spacer()
+        }
+        .padding(.leading, 18)
+    }
+
+    private func nodeRow(
+        label: String,
+        node: NodeDTO?,
+        place: String?,
+        placeholder: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(Color.gray)
+                    .frame(width: 10, height: 10)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label)
+                        .font(.caption)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.gray)
+                    Text(place ?? node?.name ?? placeholder)
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundStyle(node == nil ? .gray : AppPalette.slate)
+                        .lineLimit(1)
+                    if let place, let node {
+                        Text("最寄りIC：\(node.name)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.gray)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 7)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 経由地：未設定なら「追加」行、設定済みなら通常の行＋クリアボタン。
+    @ViewBuilder
+    private var viaArea: some View {
+        if let viaNode = selection.viaNode {
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(Color.gray)
+                    .frame(width: 10, height: 10)
+                Button {
+                    onPick(.via)
+                } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Via")
+                                .font(.caption)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(.gray)
+                            Text(selection.viaPlace ?? viaNode.name)
+                                .font(.system(size: 19, weight: .bold))
+                                .foregroundStyle(AppPalette.slate)
+                                .lineLimit(1)
+                            if selection.viaPlace != nil {
+                                Text("最寄りIC：\(viaNode.name)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    selection.clearVia()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.gray)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 7)
+        } else {
+            Button {
+                onPick(.via)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "plus.circle")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.gray)
+                        .frame(width: 10)
+                    Text("経由地を追加")
+                        .font(.subheadline)
+                        .foregroundStyle(.gray)
+                    Spacer()
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
     }
 }
 

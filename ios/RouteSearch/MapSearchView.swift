@@ -108,7 +108,7 @@ struct MapSearchView: View {
                     .presentationDetents([.medium, .large], selection: $sheetDetent)
                     .presentationDragIndicator(.visible)
                     .presentationCornerRadius(20)
-                    .presentationBackground(Color(.systemBackground))
+                    .presentationBackground(Color(.systemGroupedBackground))
                     .presentationBackgroundInteraction(.enabled(upThrough: .medium))
             }
     }
@@ -333,7 +333,7 @@ struct MapSearchView: View {
             }
             .padding(.horizontal, 12)
             .frame(height: 50)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+            .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
 
             if showRoundX {
                 // Appleマップの丸×：検索をやめて最初の画面（周辺を検索）に戻る。
@@ -444,8 +444,8 @@ struct MapSearchView: View {
 
     // シートの初期表示は「周辺を検索」だけ。検索欄をタップすると
     // 周辺は消えて「検索履歴」に切り替わる（Appleマップの流れ）。
-    // どちらも白いシートの上に薄グレーの角丸カードでまとめる
-    // （行背景をグレーにしてカードとして読めるようにする）。
+    // どちらも薄グレーのシートの上に白い角丸カードでまとめる
+    // （行背景を白にしてカードとして読めるようにする）。
     // 行の上下余白は詰める（insetGrouped標準のままだと間延びする）。
     private static let cardRowInsets = EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
 
@@ -454,7 +454,7 @@ struct MapSearchView: View {
             Section {
                 ForEach(NearbyCategory.all) { category in
                     categoryRow(category)
-                        .listRowBackground(Color(.secondarySystemBackground))
+                        .listRowBackground(Color(.systemBackground))
                         .listRowInsets(Self.cardRowInsets)
                 }
             } header: {
@@ -463,7 +463,7 @@ struct MapSearchView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Color(.systemBackground))
+        .background(Color(.systemGroupedBackground))
     }
 
     private var historyList: some View {
@@ -474,12 +474,12 @@ struct MapSearchView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .frame(height: 54)
-                        .listRowBackground(Color(.secondarySystemBackground))
+                        .listRowBackground(Color(.systemBackground))
                         .listRowInsets(Self.cardRowInsets)
                 } else {
                     ForEach(placeRecents.recents) { recent in
                         placeRecentRow(recent)
-                            .listRowBackground(Color(.secondarySystemBackground))
+                            .listRowBackground(Color(.systemBackground))
                             .listRowInsets(Self.cardRowInsets)
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                 Button(role: .destructive) {
@@ -496,7 +496,7 @@ struct MapSearchView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Color(.systemBackground))
+        .background(Color(.systemGroupedBackground))
     }
 
     private func categoryRow(_ category: NearbyCategory) -> some View {
@@ -586,18 +586,29 @@ struct MapSearchView: View {
             }
 
             conditionsRow
-            routeCard
+            RouteCardView(selection: selection) { pickerTarget = $0 }
 
+            // 入力画面の検索ボタンと同じ形（水色・角丸16・高さ56、無効時はグレー）。
             Button {
                 runSearch()
             } label: {
-                Text("ここに行く")
-                    .font(.body)
-                    .bold()
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 54)
-                    .background(AppPalette.cyan, in: RoundedRectangle(cornerRadius: 14))
+                Group {
+                    if runner.isLoading {
+                        ProgressView()
+                            .tint(.white)
+                    } else {
+                        Text("ここに行く")
+                            .font(.title3)
+                            .bold()
+                    }
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .background(
+                    params.isReady && !runner.isLoading ? AppPalette.cyan : Color(.systemGray3),
+                    in: RoundedRectangle(cornerRadius: 16)
+                )
             }
             .disabled(!params.isReady || runner.isLoading)
 
@@ -607,7 +618,8 @@ struct MapSearchView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -631,7 +643,7 @@ struct MapSearchView: View {
                     }
                     .padding(.horizontal, 10)
                     .frame(height: 52)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+                    .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 10))
                 }
                 .buttonStyle(.plain)
 
@@ -663,7 +675,7 @@ struct MapSearchView: View {
                 .foregroundStyle(AppPalette.slate)
                 .padding(.horizontal, 12)
                 .frame(height: 44)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+                .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 10))
             }
             .buttonStyle(.plain)
         }
@@ -682,7 +694,7 @@ struct MapSearchView: View {
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: 52)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private static let pillDateFormatter: DateFormatter = {
@@ -691,91 +703,6 @@ struct MapSearchView: View {
         f.dateFormat = "yyyy年M月d日 HH:mm"
         return f
     }()
-
-    // From/Toは「入力欄」として見える形に：白い欄＋影＋シェブロンで、
-    // タップして変更できることが見た目で分かるようにする。
-    private var routeCard: some View {
-        VStack(spacing: 0) {
-            fieldRow(target: .from, label: "From")
-            connectorRow(showSwap: selection.viaNode == nil)
-            if selection.viaNode != nil {
-                fieldRow(target: .via, label: "Via")
-                connectorRow(showSwap: true)
-            }
-            fieldRow(target: .to, label: "To")
-        }
-    }
-
-    private func fieldRow(target: RouteSelection.Target, label: String) -> some View {
-        Button {
-            pickerTarget = target
-        } label: {
-            HStack(spacing: 12) {
-                Circle()
-                    .fill(AppPalette.slate)
-                    .frame(width: 10, height: 10)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(label)
-                        .font(.caption)
-                        .foregroundStyle(.gray)
-                    if let name = selection.displayName(for: target) {
-                        Text(name)
-                            .font(.body)
-                            .bold()
-                            .foregroundStyle(AppPalette.slate)
-                            .lineLimit(1)
-                        if selection.place(for: target) != nil, let node = selection.node(for: target) {
-                            Text("最寄りIC：\(node.name)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    } else {
-                        Text(target == .to ? "到着地を選択" : "出発地を選択")
-                            .font(.body)
-                            .foregroundStyle(.gray)
-                    }
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.gray)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14))
-            .shadow(color: .black.opacity(0.07), radius: 6, y: 2)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func connectorRow(showSwap: Bool) -> some View {
-        HStack {
-            VStack(spacing: 3) {
-                ForEach(0..<3, id: \.self) { _ in
-                    Circle()
-                        .fill(Color.gray)
-                        .frame(width: 3, height: 3)
-                }
-            }
-            .padding(.leading, 17.5)
-            Spacer()
-            if showSwap {
-                Button {
-                    selection.swapFromTo()
-                } label: {
-                    Image(systemName: "arrow.up.arrow.down")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 30, height: 30)
-                        .background(AppPalette.slate, in: Circle())
-                        .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
-                }
-                .padding(.trailing, 6)
-            }
-        }
-        .frame(height: 30)
-    }
 
     // MARK: 結果カード（パネル内）
 
@@ -847,7 +774,7 @@ struct MapSearchView: View {
                         .foregroundStyle(AppPalette.slate)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
-                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
                 }
             }
         }
