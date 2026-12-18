@@ -64,8 +64,9 @@ struct ResultView: View {
     }
 
     var body: some View {
+        GeometryReader { geo in
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 // Result見出しは上部ヘッダー側に出す（見本どおり料金タブより上）。
                 // 上部ヘッダーが無い地図シートのときだけ画面内に出す。
                 if !fareTabsInHeader {
@@ -74,11 +75,17 @@ struct ResultView: View {
                     fareTabs
                 }
                 // カードは画面幅いっぱいにせず、左右に余白を取る（旧アプリの見本に合わせる）。
-                VStack(alignment: .leading, spacing: 10) {
+                // 縦を下端（タブバー直上）まで使い、余白を均等に配分する。
+                VStack(alignment: .leading, spacing: 0) {
+                    Spacer(minLength: 12)
                     routeCard
+                    Spacer(minLength: 12)
                     navyBar
+                    Spacer(minLength: 12)
                     totalCard
+                    Spacer(minLength: 12)
                     perPersonCard
+                    Spacer(minLength: 12)
                     breakdownCard
                     if params.hasVia {
                         Text("経由地ありの料金は、区間ごとの料金の合計です。通算料金と異なる場合があります。")
@@ -86,9 +93,12 @@ struct ResultView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .padding(.horizontal, 44)
+                .padding(.horizontal, 36)
+                .frame(maxHeight: .infinity)
             }
             .padding(.bottom, 16)
+            .frame(minHeight: geo.size.height)
+        }
         }
         .background(Color(.systemBackground))
         .toolbar(.hidden, for: .navigationBar)
@@ -177,7 +187,7 @@ struct ResultView: View {
             }
             routeRow(label: "To", name: params.displayTo)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 14)
         .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14))
         .shadow(color: .black.opacity(0.06), radius: 10, y: 3)
     }
@@ -193,14 +203,14 @@ struct ResultView: View {
                     .fontWeight(.semibold)
                     .foregroundStyle(.gray)
                 Text(name)
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 19, weight: .bold))
                     .foregroundStyle(AppPalette.slate)
                     .lineLimit(1)
             }
             Spacer()
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 3)
+        .padding(.vertical, 6)
     }
 
     private var connector: some View {
@@ -239,11 +249,11 @@ struct ResultView: View {
                 Text("\(Int(km.rounded()))km")
             }
         }
-        .font(.footnote)
+        .font(.subheadline)
         .bold()
         .foregroundStyle(.white)
         .padding(.horizontal, 14)
-        .frame(height: 40)
+        .frame(height: 52)
         .background(AppPalette.navy, in: RoundedRectangle(cornerRadius: 14))
     }
 
@@ -253,7 +263,7 @@ struct ResultView: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(totalYen?.formatted(.number) ?? "—")
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.system(size: 34, weight: .bold))
                     .foregroundStyle(AppPalette.slate)
                 Text("合計金額")
                     .font(.footnote)
@@ -277,7 +287,7 @@ struct ResultView: View {
                     if newValue > 99 { people = 99 }
                 }
         }
-        .padding(12)
+        .padding(18)
         .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14))
         .shadow(color: .black.opacity(0.06), radius: 10, y: 3)
     }
@@ -289,7 +299,7 @@ struct ResultView: View {
                     FareMath.perPersonYen(total: $0, people: people).formatted(.number)
                 } ?? "—"
             )
-            .font(.system(size: 28, weight: .bold))
+            .font(.system(size: 34, weight: .bold))
             .foregroundStyle(AppPalette.slate)
             Text("一人あたり")
                 .font(.footnote)
@@ -297,7 +307,7 @@ struct ResultView: View {
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(18)
         .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14))
         .shadow(color: .black.opacity(0.06), radius: 10, y: 3)
     }
@@ -332,7 +342,7 @@ struct ResultView: View {
                 .bold()
                 .foregroundStyle(AppPalette.slate)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 14)
     }
 
     // MARK: - 日時フォーマット
