@@ -88,7 +88,16 @@ struct APIClient {
     private func get<T: Decodable>(path: String, query: [URLQueryItem]) async throws -> T {
         var components = URLComponents(url: Self.baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty {
-            components.queryItems = query
+            // queryItems は "+" をエンコードせず、サーバー側で空白に化ける
+            // （departure の "+09:00" が 400 になる）。予約文字を明示的に
+            // percent-encode してから渡す。
+            let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+            components.percentEncodedQueryItems = query.map {
+                URLQueryItem(
+                    name: $0.name.addingPercentEncoding(withAllowedCharacters: allowed) ?? $0.name,
+                    value: $0.value?.addingPercentEncoding(withAllowedCharacters: allowed)
+                )
+            }
         }
         guard let url = components.url else {
             throw APIError.network("URLを組み立てられませんでした")
