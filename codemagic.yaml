@@ -129,3 +129,57 @@ workflows:
             --apiIssuer "$APP_STORE_CONNECT_API_ISSUER_ID"
     artifacts:
       - export/*.ipa
+
+  # UI確認用スクリーンショット（手動実行のみ）。シミュレータで起動して
+  # 入力画面と結果画面（-ScreenshotResult のダミーデータ）を撮影し、
+  # artifacts に PNG を出す。TestFlight を待たずに UI を確認するためのもの。
+  ios-screenshot:
+    name: iOS Simulator Screenshots (manual only)
+    max_build_duration: 30
+    instance_type: mac_mini_m1
+    environment:
+      xcode: latest
+    scripts:
+      - name: Build for iOS Simulator (no signing)
+        script: |
+          xcodebuild build \
+            -project ios/RouteSearch.xcodeproj \
+            -scheme RouteSearch \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$CM_BUILD_DIR/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Boot simulator and take screenshots
+        script: |
+          set -e
+          mkdir -p "$CM_BUILD_DIR/screenshots"
+          APP=$(find "$CM_BUILD_DIR/DerivedData/Build/Products" -name 'RouteSearch.app' -maxdepth 2 | head -1)
+          echo "APP=$APP"
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin)['devices']
+          cands = []
+          for runtime, devs in data.items():
+              if 'iOS' not in runtime:
+                  continue
+              for d in devs:
+                  if d.get('isAvailable') and 'iPhone' in d['name']:
+                      cands.append((runtime, d['name'], d['udid']))
+          cands.sort(reverse=True)
+          print(cands[0][2])
+          print(cands[0][1], file=sys.stderr)
+          ")
+          echo "UDID=$UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch "$UDID" myproject.tyari
+          sleep 6
+          xcrun simctl io "$UDID" screenshot "$CM_BUILD_DIR/screenshots/input.png"
+          xcrun simctl terminate "$UDID" myproject.tyari || true
+          xcrun simctl launch "$UDID" myproject.tyari -ScreenshotResult
+          sleep 6
+          xcrun simctl io "$UDID" screenshot "$CM_BUILD_DIR/screenshots/result.png"
+          ls -la "$CM_BUILD_DIR/screenshots"
+    artifacts:
+      - screenshots/*.png

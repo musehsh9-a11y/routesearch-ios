@@ -77,15 +77,21 @@ struct ContentView: View {
             header
             // 状態（入力途中のIC選択など）を保持するため、全タブを載せたまま切り替える。
             ZStack {
-                SearchView(selection: selection)
-                    .opacity(topTab == .input ? 1 : 0)
-                    .allowsHitTesting(topTab == .input)
-                HistoryView(selection: selection)
-                    .opacity(topTab == .history ? 1 : 0)
-                    .allowsHitTesting(topTab == .history)
-                MyCoursesView(selection: selection)
-                    .opacity(topTab == .courses ? 1 : 0)
-                    .allowsHitTesting(topTab == .courses)
+                // スクリーンショット撮影用フック：起動引数があるときだけ
+                // ダミーデータの結果画面を直接表示する（通常起動では無効）。
+                if ProcessInfo.processInfo.arguments.contains("-ScreenshotResult") {
+                    ResultView(loaded: ScreenshotDummy.result, selection: selection)
+                } else {
+                    SearchView(selection: selection)
+                        .opacity(topTab == .input ? 1 : 0)
+                        .allowsHitTesting(topTab == .input)
+                    HistoryView(selection: selection)
+                        .opacity(topTab == .history ? 1 : 0)
+                        .allowsHitTesting(topTab == .history)
+                    MyCoursesView(selection: selection)
+                        .opacity(topTab == .courses ? 1 : 0)
+                        .allowsHitTesting(topTab == .courses)
+                }
             }
         }
         .background(Color(.systemGroupedBackground))
@@ -143,5 +149,35 @@ struct ContentView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// スクリーンショット撮影用のダミー結果（-ScreenshotResult 起動時のみ使用）。
+enum ScreenshotDummy {
+    static var result: LoadedResult {
+        var params = SearchParams()
+        params.fromId = "KANETSU-01"
+        params.fromName = "前橋"
+        params.fromPlaceName = "現在地"
+        params.toId = "TOMEI-01"
+        params.toName = "東京"
+        params.toPlaceName = "名古屋駅"
+        params.useDeparture = false
+        params.fuelEconomyKmPerL = 15.1
+        params.fuelPriceYenPerL = 170
+        let response = FareResponse(
+            from: NodeRef(nodeId: "KANETSU-01", name: "前橋", route: "KANETSU", company: "NEXCO_EAST"),
+            to: NodeRef(nodeId: "TOMEI-01", name: "東京", route: "TOMEI", company: "NEXCO_CENTRAL"),
+            vehicleClass: .ordinary,
+            source: "published",
+            distanceKm: 404.0,
+            fares: FareSetDTO(normal: 10110, etc: 9250, midnight: 6480, holiday: 6480),
+            conditions: FareConditionsDTO(departure: nil, isHoliday: false, isMidnightWindow: false),
+            applied: AppliedFareDTO(etc: 9250, basis: "etc_normal"),
+            breakdown: [],
+            passed: [],
+            dataVersion: "screenshot"
+        )
+        return LoadedResult(response: response, params: params)
     }
 }

@@ -1,0 +1,54 @@
+name: Start Codemagic Screenshot
+on:
+  workflow_dispatch:
+jobs:
+  screenshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Start Codemagic ios-screenshot build and fetch PNGs
+        env:
+          CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
+        run: |
+          set -e
+          resp=$(curl -sS -X POST https://api.codemagic.io/builds \
+            -H "x-auth-token: $CODEMAGIC_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{"appId":"6b23ff1e70d79b75fc10c202","workflowId":"ios-screenshot","branch":"main"}')
+          echo "$resp" | head -c 500; echo
+          BUILD_ID=$(echo "$resp" | python3 -c "import sys,json; d=json.load(sys.stdin); b=d.get('build',d); print(b.get('_id') or b.get('id'))")
+          echo "buildId: $BUILD_ID"
+          for i in $(seq 1 70); do
+            sleep 20
+            curl -sS "https://api.codemagic.io/builds/$BUILD_ID" \
+              -H "x-auth-token: $CODEMAGIC_API_TOKEN" > /tmp/build.json
+            STATUS=$(python3 -c "import json; d=json.load(open('/tmp/build.json')); b=d.get('build',d); print(b.get('status'))")
+            echo "[$i] status: $STATUS"
+            case "$STATUS" in
+              finished) break ;;
+              failed|canceled|timeout|skipped) echo "build $STATUS"; exit 1 ;;
+            esac
+          done
+          mkdir -p screenshots
+          python3 - <<'PY'
+          import json, os, subprocess
+          d = json.load(open('/tmp/build.json'))
+          b = d.get('build', d)
+          arts = b.get('artefacts') or []
+          print('artefacts:', [a.get('name') for a in arts])
+          token = os.environ['CODEMAGIC_API_TOKEN']
+          for a in arts:
+              name = a.get('name') or ''
+              if not name.endswith('.png'):
+                  continue
+              url = a.get('url')
+              out = os.path.join('screenshots', os.path.basename(name))
+              subprocess.run(['curl', '-sSL', '-H', f'x-auth-token: {token}', '-o', out, url], check=True)
+              print('downloaded', out, os.path.getsize(out))
+          PY
+          ls -la screenshots
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots/*.png
