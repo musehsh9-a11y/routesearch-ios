@@ -23,4 +23,15 @@ jobs:
               print(" workflow:", det.get("workflowId"), "message:", det.get("message"))
               for a in det.get("buildActions", []):
                   print("  ", a.get("name"), a.get("status"))
+                  if a.get("status") == "failed":
+                      print("   keys:", sorted(a.keys()))
+                      url = a.get("logUrl") or a.get("log_url")
+                      print("   logUrl:", url)
+                      if url:
+                          try:
+                              with urllib.request.urlopen(url) as resp:
+                                  text = resp.read().decode("utf-8", "replace")
+                              print(text[-6000:])
+                          except Exception as e:
+                              print("   log fetch error:", e)
           PY
