@@ -40,7 +40,7 @@ jobs:
               dev_sorted = sorted(dev, key=lambda x: x["attributes"].get("expirationDate", ""), reverse=True)
               keep = dev_sorted[0]["id"] if dev_sorted else None
               print("keeping newest dev", keep)
-              for c in dev_sorted[1:]:
+              for c in dev_sorted:
                   if c["attributes"].get("serialNumber") == "BAD6G7786C":
                       print("skip protected", c["id"]); continue
                   d = requests.delete(f"{B}/v1/certificates/{c['id']}", headers=H)
