@@ -73,9 +73,13 @@ struct APIClient {
             URLQueryItem(name: "to", value: params.toId),
             URLQueryItem(name: "class", value: params.vehicleClass.rawValue),
         ]
-        if params.useDeparture {
-            query.append(URLQueryItem(name: "departure", value: Self.isoString(params.departure)))
-        }
+        // 出発日時は常時送る。「現在時刻」モード（useDeparture=false）で
+        // 省略すると、APIは割引なし（etc_normal）で判定してしまい、
+        // 深夜・休日割引が結果に反映されない。
+        query.append(URLQueryItem(
+            name: "departure",
+            value: Self.isoString(params.useDeparture ? params.departure : Date())
+        ))
         return try await get(path: "v1/fare", query: query)
     }
 
