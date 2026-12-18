@@ -97,12 +97,18 @@ struct ResultView: View {
             selection.fareMode = .etc
             if fareTabsInHeader {
                 selection.resultDepartureText = "\(Self.dateTimeText(departureDate))-発"
+                selection.resultFareYen = Dictionary(
+                    uniqueKeysWithValues: FareMode.allCases.compactMap { m in
+                        tollYen(for: m).map { (m, $0) }
+                    }
+                )
                 selection.showingResult = true
             }
         }
         .onDisappear {
             selection.showingResult = false
             selection.resultDepartureText = nil
+            selection.resultFareYen = [:]
         }
     }
 

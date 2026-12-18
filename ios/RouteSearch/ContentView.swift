@@ -123,7 +123,11 @@ struct ContentView: View {
             HStack(spacing: 0) {
                 if selection.showingResult {
                     ForEach(FareMode.allCases, id: \.self) { m in
-                        segment(title: m.rawValue, selected: selection.fareMode == m) {
+                        segment(
+                            title: m.rawValue,
+                            subtitle: FareMath.yenText(selection.resultFareYen[m]),
+                            selected: selection.fareMode == m
+                        ) {
                             selection.fareMode = m
                         }
                     }
@@ -145,13 +149,23 @@ struct ContentView: View {
         .background(Color(.systemBackground))
     }
 
-    private func segment(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    private func segment(
+        title: String, subtitle: String? = nil, selected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
-            VStack(spacing: 9) {
+            VStack(spacing: subtitle == nil ? 9 : 2) {
                 Text(title)
-                    .font(.subheadline)
+                    .font(subtitle == nil ? .subheadline : .footnote)
                     .bold()
                     .foregroundStyle(selected ? AppPalette.slate : .gray)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .bold()
+                        .foregroundStyle(AppPalette.slate)
+                        .padding(.bottom, 4)
+                }
                 ZStack {
                     if selected {
                         Rectangle()

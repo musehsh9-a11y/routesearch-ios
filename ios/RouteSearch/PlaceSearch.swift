@@ -38,6 +38,8 @@ final class RouteSelection: ObservableObject {
     @Published var resultDepartureText: String?
     /// 結果画面の料金タブ（ETC／ETC2.0／通常）。上部タブ行と結果画面で共有。
     @Published var fareMode: FareMode = .etc
+    /// 結果画面の料金タブに表示する金額（モード別）。取れないモードは入らない。
+    @Published var resultFareYen: [FareMode: Int] = [:]
 
     enum Target: String, Identifiable {
         case from, via, to
