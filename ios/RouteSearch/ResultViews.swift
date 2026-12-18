@@ -11,7 +11,9 @@ struct ResultView: View {
     /// false: 上部タブ行が無い画面（地図シート）なので画面内に料金タブを出す。
     var fareTabsInHeader = true
 
+    @EnvironmentObject private var store: AppStore
     @State private var people: Int
+    @State private var showBreakdown = false
     @State private var searchedAt = Date()
 
     init(loaded: LoadedResult, selection: RouteSelection, fareTabsInHeader: Bool = true) {
@@ -77,6 +79,7 @@ struct ResultView: View {
                 // カードは画面幅いっぱいにせず、左右に余白を取る（旧アプリの見本に合わせる）。
                 // 縦を下端（タブバー直上）まで使い、余白を均等に配分する。
                 VStack(alignment: .leading, spacing: 0) {
+                    actionRow
                     Spacer(minLength: 12)
                     routeCard
                     Spacer(minLength: 12)
@@ -102,6 +105,18 @@ struct ResultView: View {
         }
         .background(Color(.systemBackground))
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $showBreakdown) {
+            NavigationStack {
+                breakdownDetail
+                    .navigationTitle("料金内訳")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("閉じる") { showBreakdown = false }
+                        }
+                    }
+            }
+        }
         // 表示中は上部タブ行を料金タブに切り替える（戻れば元に戻る）。
         .onAppear {
             selection.fareMode = .etc
@@ -173,6 +188,56 @@ struct ResultView: View {
         // 見本どおり画面幅いっぱいの帯にする。
         .background(Color(.systemBackground))
         .shadow(color: .black.opacity(0.06), radius: 8, y: 2)
+    }
+
+    // MARK: - アクション（Myコース／料金内訳／シェア）
+
+    private var actionRow: some View {
+        HStack(spacing: 28) {
+            Button {
+                store.toggleFavorite(params: params)
+            } label: {
+                actionLabel(
+                    icon: store.isFavorite(params) ? "heart.fill" : "heart",
+                    title: "Myコース",
+                    color: .pink
+                )
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                showBreakdown = true
+            } label: {
+                actionLabel(icon: "dollarsign", title: "料金内訳", color: .blue)
+            }
+            .buttonStyle(.plain)
+
+            ShareLink(item: shareText) {
+                actionLabel(icon: "camera.fill", title: "シェア", color: .blue)
+            }
+            Spacer()
+        }
+        .padding(.leading, 8)
+    }
+
+    private func actionLabel(icon: String, title: String, color: Color) -> some View {
+        VStack(spacing: 3) {
+            Image(systemName: icon)
+                .font(.system(size: 24))
+            Text(title)
+                .font(.subheadline)
+                .bold()
+        }
+        .foregroundStyle(color)
+    }
+
+    private var shareText: String {
+        var lines = [params.routeTitle]
+        lines.append("高速料金（\(mode.rawValue)）：\(FareMath.yenText(tollYen))")
+        lines.append("ガソリン代：\(FareMath.yenText(gasolineYen))")
+        lines.append("合計：\(FareMath.yenText(totalYen))")
+        lines.append("距離：\(FareMath.kmText(response.distanceKm))")
+        return lines.joined(separator: "\n")
     }
 
     // MARK: - From/To カード
@@ -351,6 +416,84 @@ struct ResultView: View {
                 .foregroundStyle(AppPalette.slate)
         }
         .padding(.vertical, 14)
+    }
+
+    // MARK: - 料金内訳シート（路線別・通過IC・割引の詳細）
+
+    private var breakdownDetail: some View {
+        List {
+            Section("高速料金") {
+                HStack {
+                    Text("適用（\(response.applied.basisLabel)）")
+                    Spacer()
+                    Text(FareMath.yenText(response.applied.etc ?? response.fares.etc)).bold()
+                }
+                detailRow("ETC通常", response.fares.etc)
+                detailRow("深夜割引", response.fares.midnight)
+                detailRow("休日割引", response.fares.holiday)
+                detailRow("通常料金", response.fares.normal)
+            }
+
+            Section("ガソリン代") {
+                HStack {
+                    Text("ガソリン代")
+                    Spacer()
+                    Text(FareMath.yenText(gasolineYen))
+                }
+                Text("距離 \(FareMath.kmText(response.distanceKm)) ÷ 燃費 \(params.fuelEconomyKmPerL.formatted(.number.precision(.fractionLength(1)))) km/L × \(params.fuelPriceYenPerL)円/L")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if !response.breakdown.isEmpty {
+                Section("路線別の内訳（通常料金の按分）") {
+                    ForEach(response.breakdown) { row in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.routeName)
+                                Text(FareMath.kmText(row.km))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(FareMath.yenText(row.fareShare))
+                        }
+                    }
+                }
+            } else if response.source == "published" {
+                Section("路線別の内訳") {
+                    Text("この区間は公表料金表のデータのため、路線別の内訳はありません。")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if response.passed.count > 2 {
+                Section("通過IC（\(response.passed.count)）") {
+                    ForEach(Array(response.passed.enumerated()), id: \.element.id) { index, node in
+                        HStack {
+                            Text("\(index + 1)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .frame(width: 28, alignment: .trailing)
+                            Text(node.name)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func detailRow(_ label: String, _ value: Int?) -> some View {
+        if let value {
+            HStack {
+                Text(label).foregroundStyle(.secondary)
+                Spacer()
+                Text(FareMath.yenText(value)).foregroundStyle(.secondary)
+            }
+            .font(.subheadline)
+        }
     }
 
     // MARK: - 日時フォーマット
