@@ -205,7 +205,10 @@ struct ResultView: View {
                 Text(name)
                     .font(.system(size: 19, weight: .bold))
                     .foregroundStyle(AppPalette.slate)
-                    .lineLimit(1)
+                    // 長い地名はまず文字を少し縮めて1行に収め、
+                    // それでも収まらない場合だけ2行まで許す（途切れさせない）。
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
             }
             Spacer()
         }
@@ -242,15 +245,18 @@ struct ResultView: View {
                 Text("(約)\(Self.timeText(arrivalDate))")
             }
             if let durationMinutes {
-                Text("((約)\(Self.durationText(minutes: durationMinutes)))")
+                Text("約\(Self.durationText(minutes: durationMinutes))")
             }
             Spacer()
             if let km = response.distanceKm {
                 Text("\(Int(km.rounded()))km")
             }
         }
-        .font(.subheadline)
+        // 時刻・所要・距離を改行させず1行に収める。
+        .font(.footnote)
         .bold()
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
         .foregroundStyle(.white)
         .padding(.horizontal, 14)
         .frame(height: 52)
