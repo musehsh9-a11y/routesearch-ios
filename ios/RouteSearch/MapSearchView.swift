@@ -36,6 +36,7 @@ struct MapSearchView: View {
     /// 地図で選んだ場所（検索結果 or 施設アイコンのタップ）。
     @State private var pin: CLLocationCoordinate2D?
     @State private var pinName: String?
+    @State private var pinCategory: MKPointOfInterestCategory?
     @State private var pinKm: Double?
     @State private var featureSelection: MapFeature?
     @State private var nearestFailed = false
@@ -90,6 +91,12 @@ struct MapSearchView: View {
         !showPanel && runner.result == nil
     }
 
+    /// ピンの色：カテゴリが分かればその色、住所などカテゴリなし／未対応は赤。
+    private var pinTint: Color {
+        let color = PlaceCategoryIcon.color(pinCategory)
+        return color == .gray ? .red : color
+    }
+
     var body: some View {
         mapView
             .dismissKeyboardOnBackgroundTap()
@@ -124,9 +131,19 @@ struct MapSearchView: View {
 
     private var mapView: some View {
         Map(position: $camera, selection: $featureSelection) {
-            // 現在地はMapKit標準の青ドットのみ。カスタムピンは立てない
-            // （選んだ施設のハイライトはMapKitの選択表示がそのまま出る）。
+            // 現在地はMapKit標準の青ドット。
             UserAnnotation()
+            // 選んだ場所のピン。検索結果（住所など地図上の施設でないもの）は
+            // MapKitの選択ハイライトが出ないので、自前でMarkerを立てる。
+            // Appleマップの選択中スポット風に、カテゴリのアイコン＋色＋場所名ラベル。
+            if let pin {
+                Marker(
+                    pinName ?? "選択した場所",
+                    systemImage: PlaceCategoryIcon.symbol(pinCategory),
+                    coordinate: pin
+                )
+                .tint(pinTint)
+            }
         }
         .overlay(alignment: .topTrailing) {
             floatingControls
@@ -413,7 +430,14 @@ struct MapSearchView: View {
         searcher.clear()
         activeCategory = nil
         searchFocused = false
-        Task { await pickPlace(coordinate: result.coordinate, name: result.name, movesCamera: true) }
+        Task {
+            await pickPlace(
+                coordinate: result.coordinate,
+                name: result.name,
+                category: result.category,
+                movesCamera: true
+            )
+        }
     }
 
     // MARK: 検索前の状態（場所の検索履歴）
@@ -856,7 +880,12 @@ struct MapSearchView: View {
 
     /// 場所を選んだ（検索結果 or 施設アイコン）→ Toにセットし、パネルを開く。
     /// Fromが空なら現在地を入れる（旧アプリ同様）。海外の場所は受け付けない。
-    private func pickPlace(coordinate: CLLocationCoordinate2D, name: String?, movesCamera: Bool) async {
+    private func pickPlace(
+        coordinate: CLLocationCoordinate2D,
+        name: String?,
+        category: MKPointOfInterestCategory? = nil,
+        movesCamera: Bool
+    ) async {
         runner.result = nil
         sheetDetent = .medium
         searchOpen = true
@@ -865,19 +894,29 @@ struct MapSearchView: View {
         nearestFailed = false
         pinKm = nil
         pin = coordinate
-        if let name {
-            pinName = name
-        } else {
+        pinCategory = category
+        // 施設アイコンのタップでも自前のMarkerで示すので、MapKit側の
+        // 選択ハイライトは消して二重表示にしない。
+        featureSelection = nil
+        pinName = name
+        if name == nil {
             pinName = await placeName(for: coordinate)
         }
         showPanel = true
-        if movesCamera {
-            camera = .region(
-                MKCoordinateRegion(
-                    center: coordinate,
-                    span: MKCoordinateSpan(latitudeDelta: 0.06, longitudeDelta: 0.06)
-                )
+        // ピンが下シート（画面下半分）に隠れないよう、カメラ中心をピンの
+        // 南へずらしてピンを画面上側（見えている範囲の中央あたり）に置く。
+        let span = movesCamera
+            ? MKCoordinateSpan(latitudeDelta: 0.06, longitudeDelta: 0.06)
+            : MKCoordinateSpan(
+                latitudeDelta: min(visibleRegion.span.latitudeDelta, 0.12),
+                longitudeDelta: min(visibleRegion.span.longitudeDelta, 0.12)
             )
+        let center = CLLocationCoordinate2D(
+            latitude: coordinate.latitude - span.latitudeDelta * 0.25,
+            longitude: coordinate.longitude
+        )
+        withAnimation(.easeInOut(duration: 0.35)) {
+            camera = .region(MKCoordinateRegion(center: center, span: span))
         }
         guard JapanBounds.contains(coordinate) else {
             outsideJapan = true
