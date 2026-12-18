@@ -1,0 +1,17 @@
+name: Codemagic Status (temporary)
+on:
+  workflow_dispatch:
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List recent Codemagic builds
+        env:
+          CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
+        run: |
+          curl -sS "https://api.codemagic.io/builds?appId=6b23ff1e70d79b75fc10c202" -H "x-auth-token: $CODEMAGIC_API_TOKEN" | python3 -c "
+          import sys, json
+          d = json.load(sys.stdin)
+          for b in d.get('builds', [])[:10]:
+              print(b.get('workflowId'), b.get('status'), b.get('branch'), b.get('createdAt'), b.get('finishedAt'))
+          "
