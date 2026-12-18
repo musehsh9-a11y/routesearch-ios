@@ -1,0 +1,51 @@
+name: Revoke Dev Certs (temporary)
+on:
+  workflow_dispatch:
+jobs:
+  revoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Revoke API-created development certificates via ASC API
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+        run: |
+          pip install -q pyjwt cryptography
+          python3 - <<'PY'
+          import os, time, json, urllib.request, urllib.error
+          import jwt
+          now = int(time.time())
+          token = jwt.encode(
+              {"iss": os.environ["ISSUER_ID"], "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"},
+              os.environ["KEY_CONTENT"],
+              algorithm="ES256",
+              headers={"kid": os.environ["KEY_ID"], "typ": "JWT"},
+          )
+          def req(method, path):
+              r = urllib.request.Request("https://api.appstoreconnect.apple.com" + path,
+                                         method=method,
+                                         headers={"Authorization": f"Bearer {token}"})
+              try:
+                  with urllib.request.urlopen(r) as resp:
+                      body = resp.read()
+                      return resp.status, json.loads(body) if body else {}
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode()
+          status, data = req("GET", "/v1/certificates?limit=200")
+          print("list status", status)
+          for c in data.get("data", []):
+              a = c["attributes"]
+              print(c["id"], a.get("certificateType"), a.get("name"), a.get("serialNumber"))
+          revoked = 0
+          for c in data.get("data", []):
+              a = c["attributes"]
+              if a.get("serialNumber") == "BAD6G7786C":
+                  print("keep distribution", c["id"])
+                  continue
+              if a.get("certificateType") == "DEVELOPMENT" and "Created via API" in (a.get("name") or ""):
+                  s, _ = req("DELETE", f"/v1/certificates/{c['id']}")
+                  print("revoked", c["id"], s)
+                  revoked += 1
+          print("revoked count", revoked)
+          PY
