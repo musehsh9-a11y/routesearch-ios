@@ -7,7 +7,6 @@ import SwiftUI
 struct ResultView: View {
     let loaded: LoadedResult
 
-    @Environment(\.dismiss) private var dismiss
     @State private var mode: FareMode = .etc
     @State private var people: Int
     @State private var searchedAt = Date()
@@ -87,24 +86,10 @@ struct ResultView: View {
         .toolbar(.hidden, for: .navigationBar)
     }
 
-    // MARK: - ヘッダー（Back／Result／出発日時）
+    // MARK: - ヘッダー（Result／出発日時）
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Button {
-                dismiss()
-            } label: {
-                HStack(spacing: 2) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 17, weight: .semibold))
-                    Text("Back")
-                        .font(.subheadline)
-                }
-                .foregroundStyle(.blue)
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 4)
-
             HStack(alignment: .firstTextBaseline) {
                 Text("Result")
                     .font(.system(size: 28, weight: .bold))
