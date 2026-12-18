@@ -79,9 +79,6 @@ struct ResultView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Text("データ版：\(response.dataVersion)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
