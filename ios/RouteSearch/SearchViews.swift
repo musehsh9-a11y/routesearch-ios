@@ -60,7 +60,7 @@ struct SearchView: View {
                     datePill
                     searchButton
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 36)
                 .padding(.top, 18)
                 .padding(.bottom, 28)
             }
