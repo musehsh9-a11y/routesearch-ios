@@ -262,17 +262,7 @@ struct MapSearchView: View {
 
     @ViewBuilder
     private var panelContent: some View {
-        if !query.isEmpty {
-            resultsScroll
-        } else if searchEditing && !showPanel {
-            // 検索欄をタップしたら（文字なし）履歴。文字が入れば上の結果になる。
-            historyList
-        } else if activeCategory != nil {
-            VStack(spacing: 0) {
-                categoryHeader
-                resultsScroll
-            }
-        } else if runner.isLoading {
+        if runner.isLoading {
             HStack(spacing: 10) {
                 ProgressView()
                 Text("検索中…").foregroundStyle(.secondary)
@@ -280,7 +270,19 @@ struct MapSearchView: View {
             .padding(.vertical, 24)
             Spacer()
         } else if showPanel {
+            // 場所を選んだらパネルが最優先。検索欄に文字が残っていても
+            // 検索結果（空なら「見つかりませんでした」）に奪われない。
             ScrollView { placePanel }
+        } else if !query.isEmpty {
+            resultsScroll
+        } else if searchEditing {
+            // 検索欄をタップしたら（文字なし）履歴。文字が入れば上の結果になる。
+            historyList
+        } else if activeCategory != nil {
+            VStack(spacing: 0) {
+                categoryHeader
+                resultsScroll
+            }
         } else {
             categoriesList
         }
@@ -836,6 +838,10 @@ struct MapSearchView: View {
         sheetDetent = .medium
         searchOpen = true
         endSearchEditing()
+        // 検索途中で地図の施設をタップした場合など、検索文字・結果が
+        // 残っているとパネル表示と競合するので消しておく。
+        query = ""
+        searcher.clear()
         activeCategory = nil
         nearestFailed = false
         // 距離表示（現在地→場所）のため、現在地が未取得なら取っておく。
