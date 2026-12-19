@@ -113,13 +113,7 @@ struct MapSearchView: View {
                 presentedResult = nil
                 runner.result = nil
             }
-            .framedSheet(
-                isPresented: $searchOpen,
-                detents: [.medium, .large],
-                background: Color(.systemGroupedBackground),
-                backgroundInteraction: true,
-                onDismiss: { searchFocused = false }
-            ) {
+            .sheet(isPresented: $searchOpen, onDismiss: { searchFocused = false }) {
                 sheetContent
                     .presentationDetents([.medium, .large], selection: $sheetDetent)
                     .presentationDragIndicator(.visible)
@@ -216,13 +210,13 @@ struct MapSearchView: View {
             panelContent
         }
         .padding(.top, 22)
-        .framedSheet(item: $pickerTarget, detents: [.large]) { target in
+        .sheet(item: $pickerTarget) { target in
             NodePickerView(title: target.title, showCurrentLocation: target == .from) { node, place, coordinate in
                 selection.set(target, node: node, place: place, coordinate: coordinate)
                 showPanel = true
             }
         }
-        .framedSheet(isPresented: $showDateSheet, detents: [.height(430)]) {
+        .sheet(isPresented: $showDateSheet) {
             DepartureSheet(
                 useDeparture: $selection.useDeparture,
                 departure: $selection.departure,
@@ -230,7 +224,7 @@ struct MapSearchView: View {
                 onSearch: { runSearch() }
             )
         }
-        .framedSheet(isPresented: $showVehicleSheet, detents: [.medium, .large]) {
+        .sheet(isPresented: $showVehicleSheet) {
             VehicleSheet(
                 vehicleClass: $selection.vehicleClass,
                 people: $people
@@ -238,7 +232,7 @@ struct MapSearchView: View {
         }
         // 結果はシート内に出さず、入力画面から検索したときと同じ
         // 結果画面をフルスクリーンで出す。戻るとマップ（このシート）に戻る。
-        .framedFullScreenCover(item: $presentedResult) { loaded in
+        .fullScreenCover(item: $presentedResult) { loaded in
             ResultScreenView(loaded: loaded, selection: selection) {
                 presentedResult = nil
                 runner.result = nil

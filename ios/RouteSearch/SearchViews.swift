@@ -84,12 +84,12 @@ struct SearchView: View {
             } message: {
                 Text(runner.errorMessage ?? "")
             }
-            .framedSheet(item: $pickerTarget, detents: [.large]) { target in
+            .sheet(item: $pickerTarget) { target in
                 NodePickerView(title: target.title, showCurrentLocation: target == .from) { node, place, coordinate in
                     selection.set(target, node: node, place: place, coordinate: coordinate)
                 }
             }
-            .framedSheet(isPresented: $showDateSheet, detents: [.height(430)]) {
+            .sheet(isPresented: $showDateSheet) {
                 DepartureSheet(
                     useDeparture: $selection.useDeparture,
                     departure: $selection.departure,
@@ -97,7 +97,7 @@ struct SearchView: View {
                     onSearch: { runSearch() }
                 )
             }
-            .framedSheet(isPresented: $showVehicleSheet, detents: [.medium, .large]) {
+            .sheet(isPresented: $showVehicleSheet) {
                 VehicleSheet(
                     vehicleClass: $selection.vehicleClass,
                     people: $people
@@ -430,11 +430,9 @@ struct DepartureSheet: View {
     let onSearch: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.framedSheetDismiss) private var framedDismiss
 
-    /// 通常シートでは標準dismiss、サイズ確認モードの枠内シートでは枠内クローズ。
     private func closeSheet() {
-        if let framedDismiss { framedDismiss() } else { dismiss() }
+        dismiss()
     }
     @State private var draftDate: Date
     @State private var draftUseNow: Bool
@@ -522,11 +520,9 @@ struct VehicleSheet: View {
     @Binding var vehicleClass: VehicleClass
     @Binding var people: Int
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.framedSheetDismiss) private var framedDismiss
 
-    /// 通常シートでは標準dismiss、サイズ確認モードの枠内シートでは枠内クローズ。
     private func closeSheet() {
-        if let framedDismiss { framedDismiss() } else { dismiss() }
+        dismiss()
     }
 
     var body: some View {
@@ -575,11 +571,9 @@ struct NodePickerView: View {
     let onSelect: (NodeDTO, String?, PlaceCoordinate?) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.framedSheetDismiss) private var framedDismiss
 
-    /// 通常シートでは標準dismiss、サイズ確認モードの枠内シートでは枠内クローズ。
     private func closeSheet() {
-        if let framedDismiss { framedDismiss() } else { dismiss() }
+        dismiss()
     }
     @EnvironmentObject private var store: AppStore
     @StateObject private var completer = PlaceCompleter()
