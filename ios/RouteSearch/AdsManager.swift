@@ -17,13 +17,10 @@ import UserMessagingPlatform
 enum AdsConfig {
     /// Production app ID — must match `GADApplicationIdentifier` in Info.plist.
     static let appID = "ca-app-pub-1068770674982885~8375843807"
-    /// Banner unit (anchored adaptive). NOTE: only one unit ID was
-    /// provided (2026-12-19), so banner and interstitial currently share
-    /// it; whichever format it is not will simply return no fill until
-    /// the second unit is created and set here.
+    /// Banner unit (anchored adaptive): 6561607016.
     static let bannerUnitID = "ca-app-pub-1068770674982885/6561607016"
-    /// Interstitial unit. See the note on `bannerUnitID`.
-    static let interstitialUnitID = "ca-app-pub-1068770674982885/6561607016"
+    /// Interstitial unit: 3033425540.
+    static let interstitialUnitID = "ca-app-pub-1068770674982885/3033425540"
 
     /// True on TestFlight builds, detected from the App Store receipt
     /// (TestFlight receipts are named "sandboxReceipt"; App Store builds
