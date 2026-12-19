@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 結果画面：旧アプリの Result デザイン。
 /// ETC／ETC2.0／通常タブ、From/Toカード、紺バー（時刻・所要・距離）、
@@ -104,14 +105,17 @@ struct ResultView: View {
         }
         }
         .background(Color(.systemBackground))
-        // 公式の戻るボタン（‹ Back）を出す。ナビゲーションバーを隠すと
-        // 左端フリック（interactive pop）も無効になるため、結果画面では
-        // バーを表示し、背景だけ透明にしてタイトルは出さない。
-        // 地図シート（fareTabsInHeader=false）はシートのルートで戻る先が
-        // 無いため従来どおり隠す（閉じるはスワイプダウン）。
-        .toolbar(fareTabsInHeader ? .visible : .hidden, for: .navigationBar)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
+        // 戻るボタンはヘッダー（Result見出しの左）の自作ボタンを使うため、
+        // 標準ナビゲーションバーは隠す。バーを隠すと左端フリック
+        // （interactive pop）も無効になるので、gesture delegateを差し替えて
+        // フリックだけ生かす。地図シート（fareTabsInHeader=false）は
+        // シートのルートで戻る先が無いため従来どおり（閉じるはスワイプダウン）。
+        .toolbar(.hidden, for: .navigationBar)
+        .background {
+            if fareTabsInHeader {
+                InteractivePopEnabler()
+            }
+        }
         .sheet(isPresented: $showBreakdown) {
             NavigationStack {
                 breakdownDetail
@@ -542,5 +546,36 @@ struct ResultView: View {
         let h = minutes / 60
         let m = minutes % 60
         return h > 0 ? "\(h)時間\(m)分" : "\(m)分"
+    }
+}
+
+/// ナビゲーションバーを隠した画面でも左端フリック（interactive pop）を
+/// 有効にする。バーを隠すと標準のgesture delegateがフリックを止めるため、
+/// delegateを差し替えて「戻る先があるときだけ開始可」にする。
+private struct InteractivePopEnabler: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> EnablerViewController {
+        EnablerViewController()
+    }
+
+    func updateUIViewController(_ viewController: EnablerViewController, context: Context) {
+        viewController.enableInteractivePop()
+    }
+
+    final class EnablerViewController: UIViewController, UIGestureRecognizerDelegate {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            enableInteractivePop()
+        }
+
+        func enableInteractivePop() {
+            guard let recognizer = navigationController?.interactivePopGestureRecognizer
+            else { return }
+            recognizer.delegate = self
+            recognizer.isEnabled = true
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            (navigationController?.viewControllers.count ?? 0) > 1
+        }
     }
 }

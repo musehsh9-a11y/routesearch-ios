@@ -251,6 +251,9 @@ struct HistoryView: View {
             .onChange(of: selection.homeResetCount) { _, _ in
                 runner.result = nil
             }
+            .onChange(of: selection.backRequestCount) { _, _ in
+                runner.result = nil
+            }
             .overlay {
                 if runner.isLoading { ProgressView() }
             }
@@ -341,6 +344,9 @@ struct MyCoursesView: View {
                 ResultView(loaded: loaded, selection: selection)
             }
             .onChange(of: selection.homeResetCount) { _, _ in
+                runner.result = nil
+            }
+            .onChange(of: selection.backRequestCount) { _, _ in
                 runner.result = nil
             }
             .overlay {

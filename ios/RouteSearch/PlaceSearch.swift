@@ -43,9 +43,16 @@ final class RouteSelection: ObservableObject {
     /// ホーム（入力画面ルート）へ戻す信号。下タブ「検索」を押すたびに増え、
     /// 各画面がこれを見て結果画面を閉じる（NavigationStackをルートまで戻す）。
     @Published var homeResetCount = 0
+    /// 結果画面から戻る信号。戻るボタンはNavigationStackの外のヘッダーに
+    /// あるため、押すたびに増え、各画面がこれを見て結果画面を閉じる。
+    @Published var backRequestCount = 0
 
     func goHome() {
         homeResetCount += 1
+    }
+
+    func requestBack() {
+        backRequestCount += 1
     }
 
     enum Target: String, Identifiable {

@@ -73,6 +73,9 @@ struct SearchView: View {
             .onChange(of: selection.homeResetCount) { _, _ in
                 runner.result = nil
             }
+            .onChange(of: selection.backRequestCount) { _, _ in
+                runner.result = nil
+            }
             .alert("検索できませんでした", isPresented: Binding(
                 get: { runner.errorMessage != nil },
                 set: { if !$0 { runner.errorMessage = nil } }

@@ -106,8 +106,19 @@ struct ContentView: View {
     private var header: some View {
         VStack(spacing: 12) {
             if selection.showingResult {
-                // 結果画面では見本どおり、左に大きく「Result」、右に出発日時。
-                HStack(alignment: .firstTextBaseline) {
+                // 結果画面では、Result見出しと同じ行の左に戻るボタン、
+                // 右に出発日時。戻るボタンは青い「‹」だけの自作。
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Button {
+                        selection.requestBack()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(Color.blue)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                     Text("Result")
                         .font(.system(size: 34, weight: .bold))
                     Spacer()
@@ -116,6 +127,8 @@ struct ContentView: View {
                             .font(.subheadline)
                             .bold()
                             .foregroundStyle(AppPalette.slate)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                 }
                 .padding(.horizontal, 16)
