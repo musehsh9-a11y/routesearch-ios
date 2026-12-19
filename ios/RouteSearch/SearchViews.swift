@@ -628,7 +628,9 @@ struct NodePickerView: View {
                             Spacer()
                             if isResolving { ProgressView() }
                         }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .disabled(isResolving)
                 }
                 }
@@ -649,13 +651,16 @@ struct NodePickerView: View {
                                     Image(systemName: "clock")
                                         .foregroundStyle(.secondary)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(place.displayName).foregroundStyle(.primary)
+                                        Text(place.displayName).foregroundStyle(.black)
                                         Text(place.placeName.isEmpty ? place.routeName : "最寄りIC：\(place.nodeName)")
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
+                                    Spacer()
                                 }
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
                             .disabled(isResolving)
                         }
                     }
@@ -667,15 +672,20 @@ struct NodePickerView: View {
                             Button {
                                 Task { await pickPlace(completion) }
                             } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(completion.title).foregroundStyle(.primary)
-                                    if !completion.subtitle.isEmpty {
-                                        Text(completion.subtitle)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(completion.title).foregroundStyle(.black)
+                                        if !completion.subtitle.isEmpty {
+                                            Text(completion.subtitle)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
                                     }
+                                    Spacer()
                                 }
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
                             .disabled(isResolving)
                         }
                     }
@@ -690,7 +700,7 @@ struct NodePickerView: View {
                             } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(node.name).foregroundStyle(.primary)
+                                        Text(node.name).foregroundStyle(.black)
                                         Text(node.routeName)
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
@@ -700,7 +710,9 @@ struct NodePickerView: View {
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -824,15 +836,68 @@ struct NodePickerView: View {
 
 extension View {
     /// 余白をタップしたらキーボードを閉じる（完了ボタンは付けない方針）。
-    /// 他のタップ操作と競合しないよう simultaneous に付ける。
+    /// SwiftUIのTapGestureを重ねるとListの行ボタンが押せなくなるため、
+    /// タッチを奪わない（cancelsTouchesInView=false）UIKitの認識器を使う。
     func dismissKeyboardOnBackgroundTap() -> some View {
-        simultaneousGesture(
-            TapGesture().onEnded {
-                UIApplication.shared.sendAction(
-                    #selector(UIResponder.resignFirstResponder),
-                    to: nil, from: nil, for: nil
-                )
+        background(KeyboardDismissTapInstaller())
+    }
+}
+
+/// 親ビューに「タップでキーボードを閉じる」認識器を取り付ける。
+/// ボタン等のタップはそのまま通る。
+private struct KeyboardDismissTapInstaller: UIViewRepresentable {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        weak var recognizer: UITapGestureRecognizer?
+        weak var attachedView: UIView?
+
+        @objc func tapped() {
+            UIApplication.shared.sendAction(
+                #selector(UIResponder.resignFirstResponder),
+                to: nil, from: nil, for: nil
+            )
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        let coordinator = context.coordinator
+        DispatchQueue.main.async {
+            guard let host = uiView.superview, coordinator.attachedView !== host else { return }
+            if let old = coordinator.recognizer {
+                coordinator.attachedView?.removeGestureRecognizer(old)
             }
-        )
+            let recognizer = UITapGestureRecognizer(
+                target: coordinator,
+                action: #selector(Coordinator.tapped)
+            )
+            recognizer.cancelsTouchesInView = false
+            recognizer.delegate = coordinator
+            host.addGestureRecognizer(recognizer)
+            coordinator.recognizer = recognizer
+            coordinator.attachedView = host
+        }
+    }
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        if let recognizer = coordinator.recognizer {
+            coordinator.attachedView?.removeGestureRecognizer(recognizer)
+        }
+        coordinator.recognizer = nil
+        coordinator.attachedView = nil
     }
 }
