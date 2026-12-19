@@ -561,6 +561,7 @@ struct NodePickerView: View {
     let onSelect: (NodeDTO, String?, PlaceCoordinate?) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: AppStore
     @StateObject private var completer = PlaceCompleter()
     @StateObject private var location = LocationProvider()
 
@@ -572,9 +573,42 @@ struct NodePickerView: View {
 
     private let client = APIClient()
 
+    /// 履歴から拾った選択候補（地名またはIC名＋最寄りIC）。
+    private struct HistoryPlace: Identifiable, Hashable {
+        let nodeId: String
+        let nodeName: String
+        let routeName: String
+        let placeName: String
+        let coordinate: PlaceCoordinate?
+        var id: String { nodeId + "|" + displayName }
+        var displayName: String { placeName.isEmpty ? nodeName : placeName }
+    }
+
+    /// 検索履歴とMyコースに出てきた地点を新しい順に、重複を除いて並べる。
+    private var historyPlaces: [HistoryPlace] {
+        var seen: Set<String> = []
+        var places: [HistoryPlace] = []
+        func add(nodeId: String, nodeName: String, routeName: String, placeName: String, coordinate: PlaceCoordinate?) {
+            guard !nodeId.isEmpty, placeName != "現在地" else { return }
+            let place = HistoryPlace(nodeId: nodeId, nodeName: nodeName, routeName: routeName, placeName: placeName, coordinate: coordinate)
+            guard seen.insert(place.id).inserted else { return }
+            places.append(place)
+        }
+        func addAll(_ params: SearchParams) {
+            add(nodeId: params.fromId, nodeName: params.fromName, routeName: params.fromRouteName, placeName: params.fromPlaceName, coordinate: params.fromCoordinate)
+            add(nodeId: params.viaId, nodeName: params.viaName, routeName: params.viaRouteName, placeName: params.viaPlaceName, coordinate: params.viaCoordinate)
+            add(nodeId: params.toId, nodeName: params.toName, routeName: params.toRouteName, placeName: params.toPlaceName, coordinate: params.toCoordinate)
+        }
+        for entry in store.history { addAll(entry.params) }
+        for course in store.courses { addAll(course.params) }
+        return Array(places.prefix(20))
+    }
+
     var body: some View {
         NavigationStack {
-            List {
+            VStack(spacing: 0) {
+                searchField
+                List {
                 if let errorMessage {
                     Text(errorMessage).foregroundStyle(.red)
                 }
@@ -593,6 +627,34 @@ struct NodePickerView: View {
                         }
                     }
                     .disabled(isResolving)
+                }
+
+                if query.isEmpty && !historyPlaces.isEmpty {
+                    Section("履歴") {
+                        ForEach(historyPlaces) { place in
+                            Button {
+                                let node = NodeDTO(
+                                    nodeId: place.nodeId, name: place.nodeName, route: "",
+                                    routeName: place.routeName, company: "", kind: "ic",
+                                    lat: place.coordinate?.lat, lon: place.coordinate?.lon
+                                )
+                                onSelect(node, place.placeName.isEmpty ? nil : place.placeName, place.coordinate)
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "clock")
+                                        .foregroundStyle(.secondary)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(place.displayName).foregroundStyle(.primary)
+                                        Text(place.placeName.isEmpty ? place.routeName : "最寄りIC：\(place.nodeName)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                            .disabled(isResolving)
+                        }
+                    }
                 }
 
                 if !query.isEmpty && !completer.completions.isEmpty {
@@ -639,12 +701,13 @@ struct NodePickerView: View {
                     }
                 }
 
-                if !isLoading && query.isEmpty {
+                if !isLoading && query.isEmpty && historyPlaces.isEmpty {
                     Text("地名（例：なんば、大阪）やIC名で検索できます")
                         .foregroundStyle(.secondary)
                 } else if !isLoading && icResults.isEmpty && completer.completions.isEmpty && errorMessage == nil {
                     Text("見つかりませんでした")
                         .foregroundStyle(.secondary)
+                }
                 }
             }
             .navigationTitle(title)
@@ -654,7 +717,6 @@ struct NodePickerView: View {
                     Button("閉じる") { dismiss() }
                 }
             }
-            .searchable(text: $query, prompt: "地名・IC名で検索")
             .overlay {
                 if isLoading { ProgressView() }
             }
@@ -664,6 +726,31 @@ struct NodePickerView: View {
             }
         }
         .presentationDetents([.large])
+    }
+
+    /// シート上部の自作検索欄（標準.searchableは下に付くため使わない）。
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+            TextField("地名・IC名で検索", text: $query)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 
     // MARK: 選択処理
