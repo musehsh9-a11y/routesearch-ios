@@ -35,6 +35,7 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
+            AdBannerView()
             bottomBar
         }
         // キーボードで下タブバーが押し上げられないよう固定する。
@@ -42,6 +43,10 @@ struct ContentView: View {
         // 入力欄以外のところをタップしたらキーボードを閉じる（アプリ全体）。
         .dismissKeyboardOnBackgroundTap()
         .keyboardCloseToolbar()
+        .task {
+            // Ads: UMP consent -> ATT -> SDK start (see AdsManager).
+            AdsManager.shared.start()
+        }
     }
 
     /// 下タブ：Apple標準の浮いたピルは使わず、画面幅いっぱいのバーにする

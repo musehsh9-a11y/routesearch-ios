@@ -217,6 +217,9 @@ struct ResultView: View {
             selection.showingResult = true
         }
         .onDisappear {
+            // 結果画面から戻る時（入力・マップ経由どちらも）5回に1回
+            // インタースティシャルを出す。
+            AdsManager.shared.noteResultClosed()
             selection.showingResult = false
             selection.resultDepartureText = nil
             selection.resultFareYen = [:]
