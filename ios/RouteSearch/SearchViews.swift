@@ -615,7 +615,8 @@ struct NodePickerView: View {
                     Text(errorMessage).foregroundStyle(.red)
                 }
 
-                if showCurrentLocation {
+                // 検索中は現在地を出さない。
+                if showCurrentLocation && query.isEmpty {
                 Section {
                     Button {
                         Task { await pickCurrentLocation() }
