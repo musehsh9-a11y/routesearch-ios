@@ -1,0 +1,52 @@
+name: Temp Revoke Dev Certs
+on:
+  workflow_dispatch:
+jobs:
+  revoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Revoke stale API development certificates
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+        run: |
+          pip install -q pyjwt cryptography
+          python3 - <<'PY'
+          import os, time, json, urllib.request
+          import jwt
+          now = int(time.time())
+          token = jwt.encode(
+              {"iss": os.environ["ISSUER_ID"], "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"},
+              os.environ["KEY_CONTENT"],
+              algorithm="ES256",
+              headers={"kid": os.environ["KEY_ID"], "typ": "JWT"},
+          )
+          def req(method, path):
+              r = urllib.request.Request("https://api.appstoreconnect.apple.com" + path,
+                                         method=method,
+                                         headers={"Authorization": f"Bearer {token}"})
+              with urllib.request.urlopen(r) as resp:
+                  body = resp.read()
+                  return json.loads(body) if body else {}
+          certs = req("GET", "/v1/certificates?limit=200")["data"]
+          for c in certs:
+              a = c["attributes"]
+              print(c["id"], a.get("certificateType"), a.get("name"), a.get("expirationDate"))
+          keep = "BAD6G7786C"
+          assert any(c["id"] == keep for c in certs), "distribution cert not found, aborting"
+          for c in certs:
+              a = c["attributes"]
+              if c["id"] == keep:
+                  continue
+              if a.get("certificateType") in ("DEVELOPMENT", "IOS_DEVELOPMENT") and "Created via API" in (a.get("name") or ""):
+                  req("DELETE", f"/v1/certificates/{c['id']}")
+                  print("revoked", c["id"])
+          certs = req("GET", "/v1/certificates?limit=200")["data"]
+          print("remaining:")
+          for c in certs:
+              a = c["attributes"]
+              print(c["id"], a.get("certificateType"), a.get("name"))
+          assert any(c["id"] == keep for c in certs), "distribution cert missing after revoke"
+          print("distribution cert kept:", keep)
+          PY
