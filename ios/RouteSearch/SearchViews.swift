@@ -1,6 +1,7 @@
 import CoreLocation
 import MapKit
 import SwiftUI
+import UIKit
 
 /// 入力画面（トップ）：旧アプリのデザイン。
 /// From／経由／To の白カード（ドット＋点線レール）、車種・燃費とガソリン代の
@@ -471,6 +472,7 @@ struct DepartureSheet: View {
             .padding(.top, 24)
 
             DepartureWheelPicker(date: $draftDate)
+                .frame(height: 200)
                 .onChange(of: draftDate) { _, _ in
                     draftUseNow = false
                 }
@@ -513,106 +515,129 @@ struct DepartureSheet: View {
 }
 
 /// 年入りホイール。標準DatePickerのホイール（日時）は年が出ないため、
-/// 年・月・日・時・分のホイールを自作する。
-struct DepartureWheelPicker: View {
+/// 年・月・日・時・分のホイールを自作する。年は1年〜21000年まで選べる。
+/// 行数が多いので、必要な行だけ描画するUIPickerViewを使う。
+struct DepartureWheelPicker: UIViewRepresentable {
     @Binding var date: Date
 
+    static let maxYear = 21000
     private let calendar = Calendar.current
     private static let weekdaySymbols = ["日", "月", "火", "水", "木", "金", "土"]
+    private static let widths: [CGFloat] = [92, 62, 92, 48, 48]
 
-    private var components: DateComponents {
+    var components: DateComponents {
         calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
     }
 
-    private var yearRange: ClosedRange<Int> {
-        let year = components.year ?? 2026
-        let now = calendar.component(.year, from: Date())
-        return min(year, now - 5)...max(year, now + 10)
+    var daysInMonth: Int {
+        daysIn(year: components.year ?? 2026, month: components.month ?? 1)
     }
 
-    private var daysInMonth: Int {
-        calendar.range(of: .day, in: .month, for: date)?.count ?? 31
+    func daysIn(year: Int, month: Int) -> Int {
+        guard let first = calendar.date(from: DateComponents(year: year, month: month, day: 1)) else { return 31 }
+        return calendar.range(of: .day, in: .month, for: first)?.count ?? 31
     }
 
-    private func update(year: Int? = nil, month: Int? = nil, day: Int? = nil,
-                        hour: Int? = nil, minute: Int? = nil) {
-        var c = components
-        if let year { c.year = year }
-        if let month { c.month = month }
-        if let day { c.day = day }
-        if let hour { c.hour = hour }
-        if let minute { c.minute = minute }
-        // 月末を超えた日はその月の末日に寄せる
-        if let first = calendar.date(from: DateComponents(year: c.year, month: c.month, day: 1)),
-           let maxDay = calendar.range(of: .day, in: .month, for: first)?.count {
-            c.day = min(c.day ?? 1, maxDay)
-        }
-        c.second = 0
-        if let newDate = calendar.date(from: c) {
-            date = newDate
-        }
-    }
-
-    private var yearBinding: Binding<Int> {
-        Binding(get: { components.year ?? 2026 }, set: { update(year: $0) })
-    }
-    private var monthBinding: Binding<Int> {
-        Binding(get: { components.month ?? 1 }, set: { update(month: $0) })
-    }
-    private var dayBinding: Binding<Int> {
-        Binding(get: { components.day ?? 1 }, set: { update(day: $0) })
-    }
-    private var hourBinding: Binding<Int> {
-        Binding(get: { components.hour ?? 0 }, set: { update(hour: $0) })
-    }
-    private var minuteBinding: Binding<Int> {
-        Binding(get: { components.minute ?? 0 }, set: { update(minute: $0) })
-    }
-
-    private func dayLabel(_ day: Int) -> String {
+    func dayLabel(_ day: Int) -> String {
         let c = DateComponents(year: components.year, month: components.month, day: day)
         guard let d = calendar.date(from: c) else { return "\(day)日" }
         let weekday = calendar.component(.weekday, from: d)
         return "\(day)日(\(Self.weekdaySymbols[weekday - 1]))"
     }
 
-    var body: some View {
-        HStack(spacing: 0) {
-            Picker("", selection: yearBinding) {
-                ForEach(yearRange, id: \.self) { year in
-                    Text("\(year)年").tag(year)
-                }
-            }
-            .frame(width: 92)
-            Picker("", selection: monthBinding) {
-                ForEach(1...12, id: \.self) { month in
-                    Text("\(month)月").tag(month)
-                }
-            }
-            .frame(width: 62)
-            Picker("", selection: dayBinding) {
-                ForEach(1...daysInMonth, id: \.self) { day in
-                    Text(dayLabel(day)).tag(day)
-                }
-            }
-            .frame(width: 92)
-            Picker("", selection: hourBinding) {
-                ForEach(0...23, id: \.self) { hour in
-                    Text("\(hour)").tag(hour)
-                }
-            }
-            .frame(width: 48)
-            Picker("", selection: minuteBinding) {
-                ForEach(0...59, id: \.self) { minute in
-                    Text(String(format: "%02d", minute)).tag(minute)
-                }
-            }
-            .frame(width: 48)
+    func setDate(year: Int, month: Int, day: Int, hour: Int, minute: Int) {
+        let clampedDay = min(day, daysIn(year: year, month: month))
+        let c = DateComponents(year: year, month: month, day: clampedDay,
+                               hour: hour, minute: minute, second: 0)
+        if let newDate = calendar.date(from: c) {
+            date = newDate
         }
-        .pickerStyle(.wheel)
-        .labelsHidden()
-        .frame(height: 200)
-        .clipped()
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UIPickerView {
+        let picker = UIPickerView()
+        picker.dataSource = context.coordinator
+        picker.delegate = context.coordinator
+        selectRows(in: picker, animated: false)
+        return picker
+    }
+
+    func updateUIView(_ picker: UIPickerView, context: Context) {
+        context.coordinator.parent = self
+        if context.coordinator.lastDaysInMonth != daysInMonth {
+            context.coordinator.lastDaysInMonth = daysInMonth
+            picker.reloadComponent(2)
+        }
+        selectRows(in: picker, animated: false)
+    }
+
+    private func selectRows(in picker: UIPickerView, animated: Bool) {
+        let c = components
+        let rows = [min(max((c.year ?? 2026) - 1, 0), Self.maxYear - 1),
+                    (c.month ?? 1) - 1,
+                    (c.day ?? 1) - 1,
+                    c.hour ?? 0,
+                    c.minute ?? 0]
+        for (component, row) in rows.enumerated() where picker.selectedRow(inComponent: component) != row {
+            picker.selectRow(row, inComponent: component, animated: animated)
+        }
+    }
+
+    final class Coordinator: NSObject, UIPickerViewDataSource, UIPickerViewDelegate {
+        var parent: DepartureWheelPicker
+        var lastDaysInMonth: Int
+
+        init(_ parent: DepartureWheelPicker) {
+            self.parent = parent
+            self.lastDaysInMonth = parent.daysInMonth
+        }
+
+        func numberOfComponents(in pickerView: UIPickerView) -> Int { 5 }
+
+        func pickerView(_ pickerView: UIPickerView, numberOfRowsInComponent component: Int) -> Int {
+            switch component {
+            case 0: return DepartureWheelPicker.maxYear
+            case 1: return 12
+            case 2: return parent.daysInMonth
+            case 3: return 24
+            default: return 60
+            }
+        }
+
+        func pickerView(_ pickerView: UIPickerView, widthForComponent component: Int) -> CGFloat {
+            DepartureWheelPicker.widths[component]
+        }
+
+        func pickerView(_ pickerView: UIPickerView, titleForRow row: Int, forComponent component: Int) -> String? {
+            switch component {
+            case 0: return "\(row + 1)年"
+            case 1: return "\(row + 1)月"
+            case 2: return parent.dayLabel(row + 1)
+            case 3: return "\(row)"
+            default: return String(format: "%02d", row)
+            }
+        }
+
+        func pickerView(_ pickerView: UIPickerView, didSelectRow row: Int, inComponent component: Int) {
+            let year = pickerView.selectedRow(inComponent: 0) + 1
+            let month = pickerView.selectedRow(inComponent: 1) + 1
+            var day = pickerView.selectedRow(inComponent: 2) + 1
+            let hour = pickerView.selectedRow(inComponent: 3)
+            let minute = pickerView.selectedRow(inComponent: 4)
+            // 年・月が変わったら日の行数と選択を合わせる
+            let maxDay = parent.daysIn(year: year, month: month)
+            if day > maxDay {
+                day = maxDay
+            }
+            parent.setDate(year: year, month: month, day: day, hour: hour, minute: minute)
+            if component == 0 || component == 1 {
+                lastDaysInMonth = parent.daysInMonth
+                pickerView.reloadComponent(2)
+                pickerView.selectRow(day - 1, inComponent: 2, animated: false)
+            }
+        }
     }
 }
 
