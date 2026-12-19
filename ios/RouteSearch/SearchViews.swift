@@ -523,7 +523,8 @@ struct DepartureWheelPicker: UIViewRepresentable {
     static let maxYear = 21000
     private let calendar = Calendar.current
     private static let weekdaySymbols = ["日", "月", "火", "水", "木", "金", "土"]
-    private static let widths: [CGFloat] = [92, 62, 92, 48, 48]
+    // 合計を画面幅より十分小さくし、列間隔で圧縮されて省略表示にならないようにする
+    private static let widths: [CGFloat] = [86, 52, 82, 40, 40]
 
     var components: DateComponents {
         calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
@@ -610,14 +611,23 @@ struct DepartureWheelPicker: UIViewRepresentable {
             DepartureWheelPicker.widths[component]
         }
 
-        func pickerView(_ pickerView: UIPickerView, titleForRow row: Int, forComponent component: Int) -> String? {
+        // 標準のtitleForRowはフォントが大きく「202…」と省略されるため、
+        // フォントを小さめにし、収まらない場合は自動縮小するラベルで描画する
+        func pickerView(_ pickerView: UIPickerView, viewForRow row: Int, forComponent component: Int, reusing view: UIView?) -> UIView {
+            let label = (view as? UILabel) ?? UILabel()
             switch component {
-            case 0: return "\(row + 1)年"
-            case 1: return "\(row + 1)月"
-            case 2: return parent.dayLabel(row + 1)
-            case 3: return "\(row)"
-            default: return String(format: "%02d", row)
+            case 0: label.text = "\(row + 1)年"
+            case 1: label.text = "\(row + 1)月"
+            case 2: label.text = parent.dayLabel(row + 1)
+            case 3: label.text = "\(row)"
+            default: label.text = String(format: "%02d", row)
             }
+            label.font = .systemFont(ofSize: 20)
+            label.textAlignment = .center
+            label.adjustsFontSizeToFitWidth = true
+            label.minimumScaleFactor = 0.7
+            label.lineBreakMode = .byClipping
+            return label
         }
 
         func pickerView(_ pickerView: UIPickerView, didSelectRow row: Int, inComponent component: Int) {
