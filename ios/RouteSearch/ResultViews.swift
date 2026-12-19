@@ -179,6 +179,8 @@ struct ResultView: View {
                     }
                 }
                 .padding(.horizontal, 36)
+                // アイコン行がヘッダー（料金タブの下線）にくっつかないよう上にも間隔を取る。
+                .padding(.top, 16)
             }
             .padding(.bottom, 16)
             .frame(minHeight: geo.size.height, alignment: .top)
