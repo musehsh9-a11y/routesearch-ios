@@ -172,11 +172,6 @@ struct ResultView: View {
                     totalCard
                     perPersonCard
                     breakdownCard
-                    if params.hasVia {
-                        Text("経由地ありの料金は、区間ごとの料金の合計です。通算料金と異なる場合があります。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
                 }
                 .padding(.horizontal, 36)
                 // アイコン行がヘッダー（料金タブの下線）にくっつかないよう上にも間隔を取る。
