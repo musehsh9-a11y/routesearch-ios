@@ -442,3 +442,38 @@ enum PlaceCategoryIcon {
         }
     }
 }
+
+// MARK: - 履歴の地点候補（地点選択シートとMap検索シートで共有）
+
+/// 検索履歴・Myコースから拾った選択候補（地名またはIC名＋最寄りIC）。
+struct HistoryPlace: Identifiable, Hashable {
+    let nodeId: String
+    let nodeName: String
+    let routeName: String
+    let placeName: String
+    let coordinate: PlaceCoordinate?
+    var id: String { nodeId + "|" + displayName }
+    var displayName: String { placeName.isEmpty ? nodeName : placeName }
+}
+
+extension AppStore {
+    /// 検索履歴とMyコースに出てきた地点を新しい順に、重複を除いて並べる。
+    var historyPlaces: [HistoryPlace] {
+        var seen: Set<String> = []
+        var places: [HistoryPlace] = []
+        func add(nodeId: String, nodeName: String, routeName: String, placeName: String, coordinate: PlaceCoordinate?) {
+            guard !nodeId.isEmpty, placeName != "現在地" else { return }
+            let place = HistoryPlace(nodeId: nodeId, nodeName: nodeName, routeName: routeName, placeName: placeName, coordinate: coordinate)
+            guard seen.insert(place.id).inserted else { return }
+            places.append(place)
+        }
+        func addAll(_ params: SearchParams) {
+            add(nodeId: params.fromId, nodeName: params.fromName, routeName: params.fromRouteName, placeName: params.fromPlaceName, coordinate: params.fromCoordinate)
+            add(nodeId: params.viaId, nodeName: params.viaName, routeName: params.viaRouteName, placeName: params.viaPlaceName, coordinate: params.viaCoordinate)
+            add(nodeId: params.toId, nodeName: params.toName, routeName: params.toRouteName, placeName: params.toPlaceName, coordinate: params.toCoordinate)
+        }
+        for entry in history { addAll(entry.params) }
+        for course in courses { addAll(course.params) }
+        return Array(places.prefix(20))
+    }
+}

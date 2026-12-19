@@ -113,7 +113,13 @@ struct MapSearchView: View {
                 presentedResult = nil
                 runner.result = nil
             }
-            .sheet(isPresented: $searchOpen, onDismiss: { searchFocused = false }) {
+            .framedSheet(
+                isPresented: $searchOpen,
+                detents: [.medium, .large],
+                background: Color(.systemGroupedBackground),
+                backgroundInteraction: true,
+                onDismiss: { searchFocused = false }
+            ) {
                 sheetContent
                     .presentationDetents([.medium, .large], selection: $sheetDetent)
                     .presentationDragIndicator(.visible)
@@ -210,13 +216,13 @@ struct MapSearchView: View {
             panelContent
         }
         .padding(.top, 22)
-        .sheet(item: $pickerTarget) { target in
+        .framedSheet(item: $pickerTarget, detents: [.large]) { target in
             NodePickerView(title: target.title, showCurrentLocation: target == .from) { node, place, coordinate in
                 selection.set(target, node: node, place: place, coordinate: coordinate)
                 showPanel = true
             }
         }
-        .sheet(isPresented: $showDateSheet) {
+        .framedSheet(isPresented: $showDateSheet, detents: [.height(430)]) {
             DepartureSheet(
                 useDeparture: $selection.useDeparture,
                 departure: $selection.departure,
@@ -224,7 +230,7 @@ struct MapSearchView: View {
                 onSearch: { runSearch() }
             )
         }
-        .sheet(isPresented: $showVehicleSheet) {
+        .framedSheet(isPresented: $showVehicleSheet, detents: [.medium, .large]) {
             VehicleSheet(
                 vehicleClass: $selection.vehicleClass,
                 people: $people
@@ -232,7 +238,7 @@ struct MapSearchView: View {
         }
         // 結果はシート内に出さず、入力画面から検索したときと同じ
         // 結果画面をフルスクリーンで出す。戻るとマップ（このシート）に戻る。
-        .fullScreenCover(item: $presentedResult) { loaded in
+        .framedFullScreenCover(item: $presentedResult) { loaded in
             ResultScreenView(loaded: loaded, selection: selection) {
                 presentedResult = nil
                 runner.result = nil
@@ -478,7 +484,7 @@ struct MapSearchView: View {
     // MARK: 検索前の状態（場所の検索履歴）
 
     // シートの初期表示は「周辺を検索」だけ。検索欄をタップすると
-    // 周辺は消えて「検索履歴」に切り替わる（Appleマップの流れ）。
+    // 周辺は消えて「履歴」に切り替わり、文字を入れると検索結果になる。
     // どちらも薄グレーのシートの上に白い角丸カードでまとめる
     // （行背景を白にしてカードとして読めるようにする）。
     // 行の上下余白は詰める（insetGrouped標準のままだと間延びする）。
@@ -501,10 +507,28 @@ struct MapSearchView: View {
         .background(Color(.systemGroupedBackground))
     }
 
+    /// 履歴：地点選択シートと同じデータ（検索履歴＋Myコースの地点）に、
+    /// Mapで選んだだけの場所（まだ検索していない分）を後ろに足す。
+    /// 検索欄をタップしたときだけ表示し、文字が入ったら結果に切り替わる。
+    private var mapHistoryPlaces: [HistoryPlace] {
+        var places = store.historyPlaces
+        let known = Set(places.map(\.displayName))
+        for recent in placeRecents.recents where !known.contains(recent.name) {
+            places.append(HistoryPlace(
+                nodeId: "",
+                nodeName: "",
+                routeName: "",
+                placeName: recent.name,
+                coordinate: PlaceCoordinate(lat: recent.lat, lon: recent.lon)
+            ))
+        }
+        return places
+    }
+
     private var historyList: some View {
         List {
             Section {
-                if placeRecents.recents.isEmpty {
+                if mapHistoryPlaces.isEmpty {
                     Text("まだ履歴がありません")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -512,26 +536,76 @@ struct MapSearchView: View {
                         .listRowBackground(Color(.systemBackground))
                         .listRowInsets(Self.cardRowInsets)
                 } else {
-                    ForEach(placeRecents.recents) { recent in
-                        placeRecentRow(recent)
+                    ForEach(mapHistoryPlaces) { place in
+                        historyPlaceRow(place)
                             .listRowBackground(Color(.systemBackground))
                             .listRowInsets(Self.cardRowInsets)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) {
-                                    placeRecents.remove(recent)
-                                } label: {
-                                    Label("削除", systemImage: "trash")
-                                }
-                            }
                     }
                 }
             } header: {
-                Text("検索履歴")
+                Text("履歴")
             }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground))
+    }
+
+    private func historyPlaceRow(_ place: HistoryPlace) -> some View {
+        Button {
+            Task { await pickHistoryPlace(place) }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "clock")
+                    .font(.title3)
+                    .foregroundStyle(.gray)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(place.displayName)
+                        .font(.body)
+                        .foregroundStyle(AppPalette.slate)
+                        .lineLimit(1)
+                    if !place.nodeName.isEmpty {
+                        Text(place.placeName.isEmpty ? place.routeName : "最寄りIC：\(place.nodeName)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer()
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 54)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 履歴の地点を選ぶ。座標があればそのまま、無ければ名前で検索して
+    /// 先頭候補を選び、それも無ければ検索欄に入れて候補を出す。
+    private func pickHistoryPlace(_ place: HistoryPlace) async {
+        if let coordinate = place.coordinate {
+            await pickPlace(
+                coordinate: CLLocationCoordinate2D(latitude: coordinate.lat, longitude: coordinate.lon),
+                name: place.displayName,
+                movesCamera: true
+            )
+            return
+        }
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = place.displayName
+        request.region = visibleRegion
+        request.resultTypes = [.pointOfInterest, .address]
+        let response = try? await MKLocalSearch(request: request).start()
+        if let item = response?.mapItems.first(where: { JapanBounds.contains($0.placemark.coordinate) }) {
+            await pickPlace(
+                coordinate: item.placemark.coordinate,
+                name: place.displayName,
+                category: item.pointOfInterestCategory,
+                movesCamera: true
+            )
+        } else {
+            query = place.displayName
+        }
     }
 
     private func categoryRow(_ category: NearbyCategory) -> some View {
@@ -556,33 +630,6 @@ struct MapSearchView: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: 52)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func placeRecentRow(_ recent: PlaceRecent) -> some View {
-        Button {
-            Task {
-                await pickPlace(
-                    coordinate: CLLocationCoordinate2D(latitude: recent.lat, longitude: recent.lon),
-                    name: recent.name,
-                    movesCamera: true
-                )
-            }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "clock.arrow.circlepath")
-                    .font(.title3)
-                    .foregroundStyle(.gray)
-                Text(recent.name)
-                    .font(.body)
-                    .foregroundStyle(AppPalette.slate)
-                    .lineLimit(1)
-                Spacer()
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 54)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

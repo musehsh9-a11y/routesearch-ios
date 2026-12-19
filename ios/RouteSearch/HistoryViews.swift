@@ -116,13 +116,13 @@ private struct EditableConditionsBar: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(Color(.systemBackground))
-        .sheet(isPresented: $showVehicleSheet) {
+        .framedSheet(isPresented: $showVehicleSheet, detents: [.medium, .large]) {
             VehicleSheet(
                 vehicleClass: $selection.vehicleClass,
                 people: $people
             )
         }
-        .sheet(isPresented: $showDateSheet) {
+        .framedSheet(isPresented: $showDateSheet, detents: [.height(430)]) {
             DepartureSheet(
                 useDeparture: $selection.useDeparture,
                 departure: $selection.departure,

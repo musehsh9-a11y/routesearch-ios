@@ -84,12 +84,12 @@ struct SearchView: View {
             } message: {
                 Text(runner.errorMessage ?? "")
             }
-            .sheet(item: $pickerTarget) { target in
+            .framedSheet(item: $pickerTarget, detents: [.large]) { target in
                 NodePickerView(title: target.title, showCurrentLocation: target == .from) { node, place, coordinate in
                     selection.set(target, node: node, place: place, coordinate: coordinate)
                 }
             }
-            .sheet(isPresented: $showDateSheet) {
+            .framedSheet(isPresented: $showDateSheet, detents: [.height(430)]) {
                 DepartureSheet(
                     useDeparture: $selection.useDeparture,
                     departure: $selection.departure,
@@ -97,7 +97,7 @@ struct SearchView: View {
                     onSearch: { runSearch() }
                 )
             }
-            .sheet(isPresented: $showVehicleSheet) {
+            .framedSheet(isPresented: $showVehicleSheet, detents: [.medium, .large]) {
                 VehicleSheet(
                     vehicleClass: $selection.vehicleClass,
                     people: $people
@@ -430,6 +430,12 @@ struct DepartureSheet: View {
     let onSearch: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.framedSheetDismiss) private var framedDismiss
+
+    /// 通常シートでは標準dismiss、サイズ確認モードの枠内シートでは枠内クローズ。
+    private func closeSheet() {
+        if let framedDismiss { framedDismiss() } else { dismiss() }
+    }
     @State private var draftDate: Date
     @State private var draftUseNow: Bool
 
@@ -457,7 +463,7 @@ struct DepartureSheet: View {
                 .font(.body.weight(draftUseNow ? .bold : .regular))
                 Spacer()
                 Button {
-                    dismiss()
+                    closeSheet()
                 } label: {
                     Image(systemName: "xmark")
                         .font(.title3)
@@ -481,14 +487,14 @@ struct DepartureSheet: View {
             HStack {
                 Button("完了") {
                     apply()
-                    dismiss()
+                    closeSheet()
                 }
                 .font(.body)
                 Spacer()
                 if let onSearch, isReady {
                     Button("この時刻で検索") {
                         apply()
-                        dismiss()
+                        closeSheet()
                         onSearch()
                     }
                     .font(.body.bold())
@@ -516,6 +522,12 @@ struct VehicleSheet: View {
     @Binding var vehicleClass: VehicleClass
     @Binding var people: Int
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.framedSheetDismiss) private var framedDismiss
+
+    /// 通常シートでは標準dismiss、サイズ確認モードの枠内シートでは枠内クローズ。
+    private func closeSheet() {
+        if let framedDismiss { framedDismiss() } else { dismiss() }
+    }
 
     var body: some View {
         NavigationStack {
@@ -546,7 +558,7 @@ struct VehicleSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完了") { dismiss() }
+                    Button("完了") { closeSheet() }
                 }
             }
         }
@@ -563,6 +575,12 @@ struct NodePickerView: View {
     let onSelect: (NodeDTO, String?, PlaceCoordinate?) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.framedSheetDismiss) private var framedDismiss
+
+    /// 通常シートでは標準dismiss、サイズ確認モードの枠内シートでは枠内クローズ。
+    private func closeSheet() {
+        if let framedDismiss { framedDismiss() } else { dismiss() }
+    }
     @EnvironmentObject private var store: AppStore
     @StateObject private var completer = PlaceCompleter()
     @StateObject private var location = LocationProvider()
@@ -577,36 +595,8 @@ struct NodePickerView: View {
 
     private let client = APIClient()
 
-    /// 履歴から拾った選択候補（地名またはIC名＋最寄りIC）。
-    private struct HistoryPlace: Identifiable, Hashable {
-        let nodeId: String
-        let nodeName: String
-        let routeName: String
-        let placeName: String
-        let coordinate: PlaceCoordinate?
-        var id: String { nodeId + "|" + displayName }
-        var displayName: String { placeName.isEmpty ? nodeName : placeName }
-    }
-
-    /// 検索履歴とMyコースに出てきた地点を新しい順に、重複を除いて並べる。
-    private var historyPlaces: [HistoryPlace] {
-        var seen: Set<String> = []
-        var places: [HistoryPlace] = []
-        func add(nodeId: String, nodeName: String, routeName: String, placeName: String, coordinate: PlaceCoordinate?) {
-            guard !nodeId.isEmpty, placeName != "現在地" else { return }
-            let place = HistoryPlace(nodeId: nodeId, nodeName: nodeName, routeName: routeName, placeName: placeName, coordinate: coordinate)
-            guard seen.insert(place.id).inserted else { return }
-            places.append(place)
-        }
-        func addAll(_ params: SearchParams) {
-            add(nodeId: params.fromId, nodeName: params.fromName, routeName: params.fromRouteName, placeName: params.fromPlaceName, coordinate: params.fromCoordinate)
-            add(nodeId: params.viaId, nodeName: params.viaName, routeName: params.viaRouteName, placeName: params.viaPlaceName, coordinate: params.viaCoordinate)
-            add(nodeId: params.toId, nodeName: params.toName, routeName: params.toRouteName, placeName: params.toPlaceName, coordinate: params.toCoordinate)
-        }
-        for entry in store.history { addAll(entry.params) }
-        for course in store.courses { addAll(course.params) }
-        return Array(places.prefix(20))
-    }
+    /// 履歴候補はMap検索シートと共有（AppStore.historyPlaces）。
+    private var historyPlaces: [HistoryPlace] { store.historyPlaces }
 
     var body: some View {
         NavigationStack {
@@ -647,7 +637,7 @@ struct NodePickerView: View {
                                     lat: place.coordinate?.lat, lon: place.coordinate?.lon
                                 )
                                 onSelect(node, place.placeName.isEmpty ? nil : place.placeName, place.coordinate)
-                                dismiss()
+                                closeSheet()
                             } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: "clock")
@@ -699,7 +689,7 @@ struct NodePickerView: View {
                         ForEach(icResults) { node in
                             Button {
                                 onSelect(node, nil, nil)
-                                dismiss()
+                                closeSheet()
                             } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
@@ -730,7 +720,7 @@ struct NodePickerView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("閉じる") { dismiss() }
+                    Button("閉じる") { closeSheet() }
                 }
             }
             .overlay {
@@ -811,7 +801,7 @@ struct NodePickerView: View {
             }
             errorMessage = nil
             onSelect(nearest.node, placeName, PlaceCoordinate(lat: coordinate.latitude, lon: coordinate.longitude))
-            dismiss()
+            closeSheet()
         } catch {
             errorMessage = "最寄りのICを取得できませんでした。"
         }

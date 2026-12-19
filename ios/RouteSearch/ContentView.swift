@@ -29,6 +29,9 @@ struct ContentView: View {
                 ZStack {
                     Color(white: 0.15).ignoresSafeArea()
                     appBody
+                        // シート類も枠の中に出すため、枠サイズと座標空間を渡す。
+                        .environment(\.sizeFrameSize, CGSize(width: preset.width, height: preset.height))
+                        .coordinateSpace(name: SizeFrameCoordinateSpace.name)
                         .frame(width: preset.width, height: preset.height)
                         .background(Color(.systemBackground))
                         .clipped()
@@ -149,6 +152,7 @@ struct ContentView: View {
         .background(Color(.systemGroupedBackground))
     }
 
+    @ViewBuilder
     private var header: some View {
         // 結果画面では、タイトル＋タブ行をそのまま結果画面のヘッダー
         // （Result見出し・戻るボタン・出発日時・料金タブ）に置き換える。
@@ -322,5 +326,306 @@ struct DebugSettingsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - サイズ確認モード用の枠内シート
+//
+// 標準の .sheet / .fullScreenCover は画面全体に提示されるため、
+// サイズ確認モードの赤枠の外に出てしまう。枠内モードのときだけ
+// 同じ中身を枠内のオーバーレイ（下からせり上がるシート風）で表示し、
+// 通常モードでは標準シートをそのまま使う（挙動は変えない）。
+
+enum SizeFrameCoordinateSpace {
+    static let name = "sizeFrame"
+}
+
+private struct SizeFrameSizeKey: EnvironmentKey {
+    static let defaultValue: CGSize? = nil
+}
+
+/// 枠内シートを閉じるためのコールバック（標準の dismiss の代わり）。
+/// 枠内シートの中身にだけ注入され、通常モードでは nil。
+private struct FramedSheetDismissKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// サイズ確認モードの枠サイズ（通常モードでは nil）。
+    var sizeFrameSize: CGSize? {
+        get { self[SizeFrameSizeKey.self] }
+        set { self[SizeFrameSizeKey.self] = newValue }
+    }
+    var framedSheetDismiss: (() -> Void)? {
+        get { self[FramedSheetDismissKey.self] }
+        set { self[FramedSheetDismissKey.self] = newValue }
+    }
+}
+
+/// 枠内シートの高さ段階（標準シートの detent 相当）。
+enum FramedSheetDetent {
+    case medium
+    case large
+    case height(CGFloat)
+
+    func height(in total: CGFloat) -> CGFloat {
+        switch self {
+        case .medium: return total * 0.5
+        case .large: return total * 0.92
+        case .height(let h): return min(h, total * 0.92)
+        }
+    }
+}
+
+/// 枠内オーバーレイの配置：提示元ビューの位置・大きさに関係なく、
+/// 枠（赤枠）の左上にぴったり合わせて中身を置く。
+private struct FramedOverlayHost<Content: View>: View {
+    let frameSize: CGSize
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        GeometryReader { geo in
+            let rect = geo.frame(in: .named(SizeFrameCoordinateSpace.name))
+            content()
+                .frame(width: frameSize.width, height: frameSize.height)
+                .offset(x: -rect.minX, y: -rect.minY)
+        }
+    }
+}
+
+/// 枠内シート本体：下からせり上がり、つまみドラッグで高さ段階の
+/// 切り替えと、下へ大きく引いたときのクローズができる。
+private struct FramedSheetContainer<Content: View>: View {
+    let frameSize: CGSize
+    let detents: [FramedSheetDetent]
+    let background: Color
+    /// true のとき medium 高さでは背景を暗くせず、背後（地図）を操作できる。
+    let backgroundInteraction: Bool
+    let onClose: () -> Void
+    @ViewBuilder var content: () -> Content
+
+    @State private var detentIndex = 0
+    @State private var dragOffset: CGFloat = 0
+
+    private var baseHeight: CGFloat {
+        detents[min(detentIndex, detents.count - 1)].height(in: frameSize.height)
+    }
+
+    private var sheetHeight: CGFloat {
+        min(max(baseHeight - dragOffset, 0), frameSize.height * 0.96)
+    }
+
+    private var showsDim: Bool {
+        !backgroundInteraction || sheetHeight > frameSize.height * 0.55
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            if showsDim {
+                Color.black.opacity(0.3)
+                    .onTapGesture { onClose() }
+                    .transition(.opacity)
+            }
+            VStack(spacing: 0) {
+                Capsule()
+                    .fill(Color.secondary.opacity(0.5))
+                    .frame(width: 36, height: 5)
+                    .padding(.top, 6)
+                    .padding(.bottom, 2)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                    .gesture(dragGesture)
+                content()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+            .frame(width: frameSize.width, height: sheetHeight)
+            .background(background)
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20))
+            .shadow(color: .black.opacity(0.2), radius: 12, y: -2)
+            .transition(.move(edge: .bottom))
+        }
+        .frame(width: frameSize.width, height: frameSize.height)
+        // キーボードでシート自体の大きさが変わらないようにする
+        // （枠サイズでの見え方確認が目的のため）。
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
+
+    private var dragGesture: some Gesture {
+        DragGesture()
+            .onChanged { value in
+                dragOffset = value.translation.height
+            }
+            .onEnded { value in
+                let target = baseHeight - value.translation.height
+                let smallest = detents.map { $0.height(in: frameSize.height) }.min() ?? baseHeight
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    dragOffset = 0
+                    if target < smallest * 0.6 {
+                        onClose()
+                    } else if let nearest = detents.indices.min(by: {
+                        abs(detents[$0].height(in: frameSize.height) - target)
+                            < abs(detents[$1].height(in: frameSize.height) - target)
+                    }) {
+                        detentIndex = nearest
+                    }
+                }
+            }
+    }
+}
+
+/// isPresented 版：枠内モードでは枠内シート、通常は標準シート。
+private struct FramedSheetModifier<SheetContent: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    let detents: [FramedSheetDetent]
+    let background: Color
+    let backgroundInteraction: Bool
+    let onDismiss: (() -> Void)?
+    @ViewBuilder var sheetContent: () -> SheetContent
+
+    @Environment(\.sizeFrameSize) private var frameSize
+
+    func body(content: Content) -> some View {
+        if let frameSize {
+            let presentedBinding = $isPresented
+            content
+                .overlay {
+                    if isPresented {
+                        FramedOverlayHost(frameSize: frameSize) {
+                            FramedSheetContainer(
+                                frameSize: frameSize,
+                                detents: detents,
+                                background: background,
+                                backgroundInteraction: backgroundInteraction,
+                                onClose: { presentedBinding.wrappedValue = false }
+                            ) {
+                                sheetContent()
+                                    .environment(\.framedSheetDismiss, { presentedBinding.wrappedValue = false })
+                            }
+                        }
+                    }
+                }
+                .animation(.easeInOut(duration: 0.25), value: isPresented)
+                .onChange(of: isPresented) { _, newValue in
+                    if !newValue { onDismiss?() }
+                }
+        } else {
+            content.sheet(isPresented: $isPresented, onDismiss: onDismiss) {
+                sheetContent()
+            }
+        }
+    }
+}
+
+/// item 版：枠内モードでは枠内シート、通常は標準シート。
+private struct FramedSheetItemModifier<Item: Identifiable, SheetContent: View>: ViewModifier {
+    @Binding var item: Item?
+    let detents: [FramedSheetDetent]
+    let background: Color
+    @ViewBuilder var sheetContent: (Item) -> SheetContent
+
+    @Environment(\.sizeFrameSize) private var frameSize
+
+    func body(content: Content) -> some View {
+        if let frameSize {
+            let itemBinding = $item
+            content
+                .overlay {
+                    if let item {
+                        FramedOverlayHost(frameSize: frameSize) {
+                            FramedSheetContainer(
+                                frameSize: frameSize,
+                                detents: detents,
+                                background: background,
+                                backgroundInteraction: false,
+                                onClose: { itemBinding.wrappedValue = nil }
+                            ) {
+                                sheetContent(item)
+                                    .environment(\.framedSheetDismiss, { itemBinding.wrappedValue = nil })
+                            }
+                        }
+                    }
+                }
+                .animation(.easeInOut(duration: 0.25), value: item?.id)
+        } else {
+            content.sheet(item: $item) { item in
+                sheetContent(item)
+            }
+        }
+    }
+}
+
+/// item 版フルスクリーン：枠内モードでは枠いっぱいのオーバーレイ、
+/// 通常は標準の fullScreenCover。
+private struct FramedFullScreenCoverModifier<Item: Identifiable, CoverContent: View>: ViewModifier {
+    @Binding var item: Item?
+    @ViewBuilder var coverContent: (Item) -> CoverContent
+
+    @Environment(\.sizeFrameSize) private var frameSize
+
+    func body(content: Content) -> some View {
+        if let frameSize {
+            let itemBinding = $item
+            content
+                .overlay {
+                    if let item {
+                        FramedOverlayHost(frameSize: frameSize) {
+                            coverContent(item)
+                                .frame(width: frameSize.width, height: frameSize.height)
+                                .background(Color(.systemBackground))
+                                .environment(\.framedSheetDismiss, { itemBinding.wrappedValue = nil })
+                                .transition(.move(edge: .bottom))
+                        }
+                    }
+                }
+                .animation(.easeInOut(duration: 0.25), value: item?.id)
+        } else {
+            content.fullScreenCover(item: $item) { item in
+                coverContent(item)
+            }
+        }
+    }
+}
+
+extension View {
+    /// サイズ確認モードでは枠内シートとして表示する .sheet 代替。
+    func framedSheet<SheetContent: View>(
+        isPresented: Binding<Bool>,
+        detents: [FramedSheetDetent] = [.large],
+        background: Color = Color(.systemBackground),
+        backgroundInteraction: Bool = false,
+        onDismiss: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping () -> SheetContent
+    ) -> some View {
+        modifier(FramedSheetModifier(
+            isPresented: isPresented,
+            detents: detents,
+            background: background,
+            backgroundInteraction: backgroundInteraction,
+            onDismiss: onDismiss,
+            sheetContent: content
+        ))
+    }
+
+    /// サイズ確認モードでは枠内シートとして表示する .sheet(item:) 代替。
+    func framedSheet<Item: Identifiable, SheetContent: View>(
+        item: Binding<Item?>,
+        detents: [FramedSheetDetent] = [.large],
+        background: Color = Color(.systemBackground),
+        @ViewBuilder content: @escaping (Item) -> SheetContent
+    ) -> some View {
+        modifier(FramedSheetItemModifier(
+            item: item,
+            detents: detents,
+            background: background,
+            sheetContent: content
+        ))
+    }
+
+    /// サイズ確認モードでは枠内表示になる .fullScreenCover(item:) 代替。
+    func framedFullScreenCover<Item: Identifiable, CoverContent: View>(
+        item: Binding<Item?>,
+        @ViewBuilder content: @escaping (Item) -> CoverContent
+    ) -> some View {
+        modifier(FramedFullScreenCoverModifier(item: item, coverContent: content))
     }
 }

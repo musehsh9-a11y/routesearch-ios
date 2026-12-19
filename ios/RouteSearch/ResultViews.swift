@@ -195,7 +195,7 @@ struct ResultView: View {
         .background {
             InteractivePopEnabler()
         }
-        .sheet(isPresented: $showBreakdown) {
+        .framedSheet(isPresented: $showBreakdown, detents: [.large]) {
             NavigationStack {
                 breakdownDetail
                     .navigationTitle("料金内訳")
