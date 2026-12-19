@@ -1,5 +1,7 @@
 import Combine
 import Foundation
+import StoreKit
+import UIKit
 
 /// 履歴とMyコースの端末内保存（UserDefaults に JSON で保存。サーバーには送らない）。
 @MainActor
@@ -11,6 +13,8 @@ final class AppStore: ObservableObject {
     private let historyKey = "history.v1"
     private let coursesKey = "courses.v1"
     private let historyLimit = 100
+    private let searchCountKey = "review.searchCount.v1"
+    private let reviewRequestedAtKey = "review.requestedAt.v1"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -32,6 +36,32 @@ final class AppStore: ObservableObject {
             history = Array(history.prefix(historyLimit))
         }
         save(history, key: historyKey)
+        countSearchForReview()
+    }
+
+    // MARK: 評価依頼
+
+    /// 検索が5回成功したらApp Storeの評価依頼を出す。
+    /// 以後は120日に1回まで（Apple側の上限は年3回）。
+    private func countSearchForReview() {
+        let count = defaults.integer(forKey: searchCountKey) + 1
+        defaults.set(count, forKey: searchCountKey)
+        guard count >= 5 else { return }
+        if let last = defaults.object(forKey: reviewRequestedAtKey) as? Date,
+           Date().timeIntervalSince(last) < 120 * 24 * 60 * 60 {
+            return
+        }
+        defaults.set(Date(), forKey: reviewRequestedAtKey)
+        // 結果画面が出てから出す（recordSearchは結果表示の直前に呼ばれる）。
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            guard let scene = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene })
+                .first(where: { $0.activationState == .foregroundActive })
+            else { return }
+            // 自前のAppStoreクラスと名前が被るのでモジュール名で指定する。
+            StoreKit.AppStore.requestReview(in: scene)
+        }
     }
 
     func deleteHistory(at offsets: IndexSet) {
