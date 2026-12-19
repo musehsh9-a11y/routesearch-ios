@@ -14,7 +14,9 @@ final class AppStore: ObservableObject {
     private let coursesKey = "courses.v1"
     private let historyLimit = 100
     private let searchCountKey = "review.searchCount.v1"
-    private let reviewRequestedAtKey = "review.requestedAt.v1"
+    // v1はTestFlightで表示されないのに依頼日時を記録してしまい、
+    // 公開後も120日出なくなるためキーを替えてリセットする。
+    private let reviewRequestedAtKey = "review.requestedAt.v2"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -63,11 +65,13 @@ final class AppStore: ObservableObject {
         let count = defaults.integer(forKey: searchCountKey) + 1
         defaults.set(count, forKey: searchCountKey)
         guard count >= 5 else { return }
+        // TestFlightでは評価依頼は表示されない（Appleの仕様）。
+        // ここで依頼日時を記録すると公開後も120日出なくなるので何もしない。
+        guard !Self.isTestFlightBuild else { return }
         if let last = defaults.object(forKey: reviewRequestedAtKey) as? Date,
            Date().timeIntervalSince(last) < 120 * 24 * 60 * 60 {
             return
         }
-        defaults.set(Date(), forKey: reviewRequestedAtKey)
         // 結果画面が出てから出す（recordSearchは結果表示の直前に呼ばれる）。
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
@@ -75,9 +79,15 @@ final class AppStore: ObservableObject {
                 .compactMap({ $0 as? UIWindowScene })
                 .first(where: { $0.activationState == .foregroundActive })
             else { return }
+            // 実際に依頼する直前に記録する（失敗時に120日ロックしない）。
+            defaults.set(Date(), forKey: reviewRequestedAtKey)
             // 自前のAppStoreクラスと名前が被るのでモジュール名で指定する。
             StoreKit.AppStore.requestReview(in: scene)
         }
+    }
+
+    private static var isTestFlightBuild: Bool {
+        Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
     }
 
     func deleteHistory(at offsets: IndexSet) {
