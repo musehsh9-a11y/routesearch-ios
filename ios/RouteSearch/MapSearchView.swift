@@ -106,6 +106,11 @@ struct MapSearchView: View {
             .onAppear {
                 Task { await centerOnUserInitially() }
             }
+            .onChange(of: selection.homeResetCount) { _, _ in
+                // ホーム（検索タブ）を押したら、Map側の結果も閉じておく。
+                fullResult = nil
+                runner.result = nil
+            }
             .sheet(isPresented: $searchOpen, onDismiss: { searchFocused = false }) {
                 sheetContent
                     .presentationDetents([.medium, .large], selection: $sheetDetent)

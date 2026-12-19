@@ -248,6 +248,9 @@ struct HistoryView: View {
             .navigationDestination(item: $runner.result) { loaded in
                 ResultView(loaded: loaded, selection: selection)
             }
+            .onChange(of: selection.homeResetCount) { _, _ in
+                runner.result = nil
+            }
             .overlay {
                 if runner.isLoading { ProgressView() }
             }
@@ -336,6 +339,9 @@ struct MyCoursesView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $runner.result) { loaded in
                 ResultView(loaded: loaded, selection: selection)
+            }
+            .onChange(of: selection.homeResetCount) { _, _ in
+                runner.result = nil
             }
             .overlay {
                 if runner.isLoading { ProgressView() }

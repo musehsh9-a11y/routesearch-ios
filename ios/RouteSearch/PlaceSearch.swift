@@ -40,6 +40,13 @@ final class RouteSelection: ObservableObject {
     @Published var fareMode: FareMode = .etc
     /// 結果画面の料金タブに表示する金額（モード別）。取れないモードは入らない。
     @Published var resultFareYen: [FareMode: Int] = [:]
+    /// ホーム（入力画面ルート）へ戻す信号。下タブ「検索」を押すたびに増え、
+    /// 各画面がこれを見て結果画面を閉じる（NavigationStackをルートまで戻す）。
+    @Published var homeResetCount = 0
+
+    func goHome() {
+        homeResetCount += 1
+    }
 
     enum Target: String, Identifiable {
         case from, via, to

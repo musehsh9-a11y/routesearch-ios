@@ -70,6 +70,9 @@ struct SearchView: View {
             .navigationDestination(item: $runner.result) { loaded in
                 ResultView(loaded: loaded, selection: selection)
             }
+            .onChange(of: selection.homeResetCount) { _, _ in
+                runner.result = nil
+            }
             .alert("検索できませんでした", isPresented: Binding(
                 get: { runner.errorMessage != nil },
                 set: { if !$0 { runner.errorMessage = nil } }

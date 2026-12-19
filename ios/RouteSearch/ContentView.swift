@@ -57,6 +57,12 @@ struct ContentView: View {
 
     private func tabButton(tab: MainTab, title: String, icon: String) -> some View {
         Button {
+            if tab == .search {
+                // ホームを押したらホーム（入力画面ルート）に戻る。
+                // 結果画面表示中でも、Mapから切り替えた場合でも同じ。
+                topTab = .input
+                selection.goHome()
+            }
             mainTab = tab
         } label: {
             VStack(spacing: 3) {
