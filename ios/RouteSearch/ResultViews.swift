@@ -1,6 +1,101 @@
 import SwiftUI
 import UIKit
 
+/// 結果画面のヘッダー：Result見出しと同じ行の左に戻るボタン（青い「‹」だけ）、
+/// 右に出発日時、下に料金タブ（ETC／ETC2.0／通常、金額付き）。
+/// 入力・履歴・Myコースからの遷移ではContentViewの上部に、
+/// マップからの遷移ではフルスクリーン表示の上部に、同じものを出す。
+struct ResultHeaderView: View {
+    @ObservedObject var selection: RouteSelection
+    var onBack: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Button(action: onBack) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(Color.blue)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Text("Result")
+                    .font(.system(size: 34, weight: .bold))
+                Spacer()
+                if let text = selection.resultDepartureText {
+                    Text(text)
+                        .font(.subheadline)
+                        .bold()
+                        .foregroundStyle(AppPalette.slate)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+            .padding(.horizontal, 16)
+
+            HStack(spacing: 0) {
+                ForEach(FareMode.allCases, id: \.self) { m in
+                    fareSegment(mode: m)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(Color(.separator))
+                    .frame(height: 0.5)
+            }
+        }
+        .padding(.top, 10)
+        .background(Color(.systemBackground))
+    }
+
+    private func fareSegment(mode m: FareMode) -> some View {
+        Button {
+            selection.fareMode = m
+        } label: {
+            VStack(spacing: 2) {
+                Text(m.rawValue)
+                    .font(.footnote)
+                    .bold()
+                    .foregroundStyle(selection.fareMode == m ? AppPalette.slate : .gray)
+                Text(FareMath.yenText(selection.resultFareYen[m]))
+                    .font(.subheadline)
+                    .bold()
+                    .foregroundStyle(AppPalette.slate)
+                    .padding(.bottom, 4)
+                ZStack {
+                    if selection.fareMode == m {
+                        Rectangle()
+                            .fill(AppPalette.tabGradient)
+                            .frame(height: 4)
+                    }
+                }
+                .frame(height: 4)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// マップから検索したときの結果画面。入力画面から検索したときと
+/// 同じ画面（ヘッダー＋カード類）をフルスクリーンで出す。
+/// 戻るボタンでマップに戻る。
+struct ResultScreenView: View {
+    let loaded: LoadedResult
+    @ObservedObject var selection: RouteSelection
+    var onBack: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ResultHeaderView(selection: selection, onBack: onBack)
+            ResultView(loaded: loaded, selection: selection)
+        }
+        .background(Color(.systemBackground))
+    }
+}
+
 /// 結果画面：旧アプリの Result デザイン。
 /// ETC／ETC2.0／通常タブ、From/Toカード、紺バー（時刻・所要・距離）、
 /// 合計・一人あたり・内訳。
@@ -8,19 +103,15 @@ import UIKit
 struct ResultView: View {
     let loaded: LoadedResult
     @ObservedObject var selection: RouteSelection
-    /// true: 料金タブは上部タブ行に出る（入力・履歴・Myコースからの遷移）。
-    /// false: 上部タブ行が無い画面（地図シート）なので画面内に料金タブを出す。
-    var fareTabsInHeader = true
 
     @EnvironmentObject private var store: AppStore
     @State private var people: Int
     @State private var showBreakdown = false
     @State private var searchedAt = Date()
 
-    init(loaded: LoadedResult, selection: RouteSelection, fareTabsInHeader: Bool = true) {
+    init(loaded: LoadedResult, selection: RouteSelection) {
         self.loaded = loaded
         self.selection = selection
-        self.fareTabsInHeader = fareTabsInHeader
         _people = State(initialValue: max(1, loaded.params.people))
     }
 
@@ -70,13 +161,7 @@ struct ResultView: View {
         GeometryReader { geo in
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                // Result見出しは上部ヘッダー側に出す（見本どおり料金タブより上）。
-                // 上部ヘッダーが無い地図シートのときだけ画面内に出す。
-                if !fareTabsInHeader {
-                    header
-                        .padding(.horizontal, 16)
-                    fareTabs
-                }
+                // Result見出し・料金タブは上部ヘッダー（ResultHeaderView）側に出す。
                 // カードは画面幅いっぱいにせず、左右に余白を取る（旧アプリの見本に合わせる）。
                 // カードの高さもカード間の間隔（16pt）も固定。大きい画面で余った縦は
                 // 下に置き、小さい画面で収まらなければスクロールする。
@@ -104,13 +189,11 @@ struct ResultView: View {
         // 戻るボタンはヘッダー（Result見出しの左）の自作ボタンを使うため、
         // 標準ナビゲーションバーは隠す。バーを隠すと左端フリック
         // （interactive pop）も無効になるので、gesture delegateを差し替えて
-        // フリックだけ生かす。地図シート（fareTabsInHeader=false）は
-        // シートのルートで戻る先が無いため従来どおり（閉じるはスワイプダウン）。
+        // フリックだけ生かす。マップからのフルスクリーン表示では
+        // NavigationStackが無いので何もしない（戻るはヘッダーのボタン）。
         .toolbar(.hidden, for: .navigationBar)
         .background {
-            if fareTabsInHeader {
-                InteractivePopEnabler()
-            }
+            InteractivePopEnabler()
         }
         .sheet(isPresented: $showBreakdown) {
             NavigationStack {
@@ -127,74 +210,19 @@ struct ResultView: View {
         // 表示中は上部タブ行を料金タブに切り替える（戻れば元に戻る）。
         .onAppear {
             selection.fareMode = .etc
-            if fareTabsInHeader {
-                selection.resultDepartureText = "\(Self.dateTimeText(departureDate))-発"
-                selection.resultFareYen = Dictionary(
-                    uniqueKeysWithValues: FareMode.allCases.compactMap { m in
-                        tollYen(for: m).map { (m, $0) }
-                    }
-                )
-                selection.showingResult = true
-            }
+            selection.resultDepartureText = "\(Self.dateTimeText(departureDate))-発"
+            selection.resultFareYen = Dictionary(
+                uniqueKeysWithValues: FareMode.allCases.compactMap { m in
+                    tollYen(for: m).map { (m, $0) }
+                }
+            )
+            selection.showingResult = true
         }
         .onDisappear {
             selection.showingResult = false
             selection.resultDepartureText = nil
             selection.resultFareYen = [:]
         }
-    }
-
-    // MARK: - ヘッダー（Result／出発日時）
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Result")
-                    .font(.system(size: 34, weight: .bold))
-                Spacer()
-                Text("\(Self.dateTimeText(departureDate))-発")
-                    .font(.subheadline)
-                    .bold()
-                    .foregroundStyle(AppPalette.slate)
-            }
-        }
-    }
-
-    // MARK: - 料金タブ（ETC／ETC2.0／通常）
-
-    private var fareTabs: some View {
-        HStack(spacing: 0) {
-            ForEach(FareMode.allCases, id: \.self) { m in
-                Button {
-                    selection.fareMode = m
-                } label: {
-                    VStack(spacing: 2) {
-                        Text(m.rawValue)
-                            .font(.footnote)
-                            .bold()
-                        Text(FareMath.yenText(tollYen(for: m)))
-                            .font(.subheadline)
-                            .bold()
-                        ZStack {
-                            if mode == m {
-                                Rectangle()
-                                    .fill(AppPalette.tabGradient)
-                                    .frame(height: 4)
-                            }
-                        }
-                        .frame(height: 4)
-                    }
-                    .foregroundStyle(AppPalette.slate)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 6)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        // 見本どおり画面幅いっぱいの帯にする。
-        .background(Color(.systemBackground))
-        .shadow(color: .black.opacity(0.06), radius: 8, y: 2)
     }
 
     // MARK: - アクション（Myコース／料金内訳／シェア）

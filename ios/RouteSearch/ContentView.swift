@@ -150,87 +150,47 @@ struct ContentView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 12) {
-            if selection.showingResult {
-                // 結果画面では、Result見出しと同じ行の左に戻るボタン、
-                // 右に出発日時。戻るボタンは青い「‹」だけの自作。
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Button {
-                        selection.requestBack()
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(Color.blue)
-                            .frame(width: 28, height: 28)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    Text("Result")
-                        .font(.system(size: 34, weight: .bold))
-                    Spacer()
-                    if let text = selection.resultDepartureText {
-                        Text(text)
-                            .font(.subheadline)
-                            .bold()
-                            .foregroundStyle(AppPalette.slate)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                }
-                .padding(.horizontal, 16)
-            } else {
+        // 結果画面では、タイトル＋タブ行をそのまま結果画面のヘッダー
+        // （Result見出し・戻るボタン・出発日時・料金タブ）に置き換える。
+        // マップからのフルスクリーン表示と共通（ResultHeaderView）。
+        if selection.showingResult {
+            ResultHeaderView(selection: selection) {
+                selection.requestBack()
+            }
+        } else {
+            VStack(spacing: 12) {
                 Text("RouteSearch")
                     .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(AppPalette.slate)
-            }
 
-            // 結果画面のときだけ、タブ行をそのまま料金タブ（ETC／ETC2.0／通常）に置き換える。
-            HStack(spacing: 0) {
-                if selection.showingResult {
-                    ForEach(FareMode.allCases, id: \.self) { m in
-                        segment(
-                            title: m.rawValue,
-                            subtitle: FareMath.yenText(selection.resultFareYen[m]),
-                            selected: selection.fareMode == m
-                        ) {
-                            selection.fareMode = m
-                        }
-                    }
-                } else {
+                HStack(spacing: 0) {
                     ForEach(TopTab.allCases, id: \.self) { t in
                         segment(title: t.rawValue, selected: topTab == t) {
                             topTab = t
                         }
                     }
                 }
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(Color(.separator))
+                        .frame(height: 0.5)
+                }
             }
-            .overlay(alignment: .bottom) {
-                Rectangle()
-                    .fill(Color(.separator))
-                    .frame(height: 0.5)
-            }
+            .padding(.top, 10)
+            .background(Color(.systemBackground))
         }
-        .padding(.top, 10)
-        .background(Color(.systemBackground))
     }
 
     private func segment(
-        title: String, subtitle: String? = nil, selected: Bool,
+        title: String, selected: Bool,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            VStack(spacing: subtitle == nil ? 9 : 2) {
+            VStack(spacing: 9) {
                 Text(title)
-                    .font(subtitle == nil ? .subheadline : .footnote)
+                    .font(.subheadline)
                     .bold()
                     .foregroundStyle(selected ? AppPalette.slate : .gray)
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .bold()
-                        .foregroundStyle(AppPalette.slate)
-                        .padding(.bottom, 4)
-                }
                 ZStack {
                     if selected {
                         Rectangle()

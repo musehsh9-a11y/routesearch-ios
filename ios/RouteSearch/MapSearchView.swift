@@ -3,8 +3,9 @@ import MapKit
 import SwiftUI
 
 /// Mapタブ：Appleマップの型（全画面地図＋右のフローティング操作＋下の公式ハーフモーダル）。
-/// このタブで完結する：場所を探す（検索バー／地図上の施設アイコンをタップ）→
-/// 場所パネルで条件を決めて「ここに行く」→ 結果もシートに出る。検索タブへは飛ばない。
+/// 場所を探す（検索バー／地図上の施設アイコンをタップ）→
+/// 場所パネルで条件を決めて「ここに行く」→ 入力画面から検索したときと同じ
+/// 結果画面へフルスクリーンで遷移する。戻るボタンでマップに戻る。
 /// シートは下のタブバーごと覆う（閉じればタブに戻れる。感触は公式の挙動そのまま）。
 /// 地点は最寄りICに変換してIC間で料金計算する（解決はAPI側）。
 struct MapSearchView: View {
@@ -43,7 +44,8 @@ struct MapSearchView: View {
     @State private var outsideJapan = false
     /// 場所パネル（条件＋From/To＋ここに行く）を表示するか。
     @State private var showPanel = false
-    @State private var fullResult: LoadedResult?
+    /// フルスクリーンで表示中の結果（nil = 表示していない）。
+    @State private var presentedResult: LoadedResult?
     @State private var pickerTarget: RouteSelection.Target?
     @State private var showDateSheet = false
     @State private var showVehicleSheet = false
@@ -108,7 +110,7 @@ struct MapSearchView: View {
             }
             .onChange(of: selection.homeResetCount) { _, _ in
                 // ホーム（検索タブ）を押したら、Map側の結果も閉じておく。
-                fullResult = nil
+                presentedResult = nil
                 runner.result = nil
             }
             .sheet(isPresented: $searchOpen, onDismiss: { searchFocused = false }) {
@@ -228,14 +230,12 @@ struct MapSearchView: View {
                 people: $people
             )
         }
-        .sheet(item: $fullResult) { loaded in
-            NavigationStack {
-                ResultView(loaded: loaded, selection: selection, fareTabsInHeader: false)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("閉じる") { fullResult = nil }
-                        }
-                    }
+        // 結果はシート内に出さず、入力画面から検索したときと同じ
+        // 結果画面をフルスクリーンで出す。戻るとマップ（このシート）に戻る。
+        .fullScreenCover(item: $presentedResult) { loaded in
+            ResultScreenView(loaded: loaded, selection: selection) {
+                presentedResult = nil
+                runner.result = nil
             }
         }
         .alert("検索できませんでした", isPresented: Binding(
@@ -264,8 +264,6 @@ struct MapSearchView: View {
             }
             .padding(.vertical, 24)
             Spacer()
-        } else if let result = runner.result {
-            ScrollView { resultCard(result) }
         } else if showPanel {
             ScrollView { placePanel }
         } else if searchFocused {
@@ -742,147 +740,19 @@ struct MapSearchView: View {
         return f
     }()
 
-    // MARK: 結果カード（パネル内）
-
-    private func resultCard(_ loaded: LoadedResult) -> some View {
-        let p = loaded.params
-        let r = loaded.response
-        let etcYen = r.applied.etc ?? r.fares.etc
-        let gasoline = FareMath.gasolineCostYen(
-            distanceKm: r.distanceKm,
-            economyKmPerL: p.fuelEconomyKmPerL,
-            priceYenPerL: p.fuelPriceYenPerL
-        )
-        let total: Int? = etcYen.map { $0 + (gasoline ?? 0) }
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(p.routeTitle)
-                        .font(.headline)
-                        .foregroundStyle(AppPalette.slate)
-                    if p.hasPlaceNames {
-                        Text("IC区間：\(p.icRouteTitle)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Spacer()
-                closeButton { closePlaceSelection() }
-            }
-
-            // 結果画面（Result）と同じ見た目：紺バー＋合計＋内訳
-            HStack(spacing: 8) {
-                if let km = r.distanceKm {
-                    Text("\(Int(km.rounded()))km")
-                    Text("((約)\(Self.durationText(km: km)))")
-                }
-                Spacer()
-                Text("ETC \(FareMath.yenText(etcYen))")
-                if let normal = r.fares.normal, normal != etcYen {
-                    Text("通常 \(FareMath.yenText(normal))")
-                }
-            }
-            .font(.subheadline)
-            .bold()
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .frame(height: 48)
-            .background(AppPalette.navy, in: RoundedRectangle(cornerRadius: 14))
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(total?.formatted(.number) ?? "—")
-                    .font(.system(size: 32, weight: .bold))
-                    .foregroundStyle(AppPalette.slate)
-                Text("合計金額")
-                    .font(.subheadline)
-                    .bold()
-                    .foregroundStyle(.secondary)
-                if p.people > 1, let total {
-                    Text("一人あたり \(FareMath.yenText(FareMath.perPersonYen(total: total, people: p.people)))（\(p.people)人）")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 16))
-
-            VStack(spacing: 0) {
-                resultBreakdownRow(color: .blue, label: "高速料金(ETC)", value: etcYen)
-                Divider()
-                    .padding(.leading, 34)
-                resultBreakdownRow(color: AppPalette.cyan, label: "ガソリン代", value: gasoline)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 4)
-            .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 16))
-
-            if p.hasVia {
-                Text("経由地ありの料金は、区間ごとの料金の合計です。通算料金と異なる場合があります。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            HStack(spacing: 12) {
-                Button {
-                    fullResult = loaded
-                } label: {
-                    Text("詳細を見る")
-                        .font(.subheadline.bold())
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .background(AppPalette.slate, in: RoundedRectangle(cornerRadius: 12))
-                }
-                Button {
-                    runner.result = nil
-                } label: {
-                    Text("条件を変える")
-                        .font(.subheadline.bold())
-                        .foregroundStyle(AppPalette.slate)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12))
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func resultBreakdownRow(color: Color, label: String, value: Int?) -> some View {
-        HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(color)
-                .frame(width: 14, height: 14)
-            Text(label)
-                .bold()
-                .foregroundStyle(AppPalette.slate)
-            Spacer()
-            Text(FareMath.yenText(value))
-                .bold()
-                .foregroundStyle(AppPalette.slate)
-        }
-        .font(.subheadline)
-        .padding(.vertical, 10)
-    }
-
-    /// 所要時間の目安（距離÷平均84km/h、結果画面と同じ概算）。
-    private static func durationText(km: Double) -> String {
-        let minutes = Int((km / 84.0 * 60).rounded())
-        let h = minutes / 60
-        let m = minutes % 60
-        return h > 0 ? "\(h)時間\(m)分" : "\(m)分"
-    }
-
     // MARK: 操作
 
     private func runSearch() {
         let p = params
         searchFocused = false
+        runner.result = nil
         Task {
             await runner.run(params: p) { response in
                 store.recordSearch(params: p, response: response)
+            }
+            // シートを閉じていたら勝手に開かない（再検索で出せる）。
+            if searchOpen, let result = runner.result {
+                presentedResult = result
             }
         }
     }
