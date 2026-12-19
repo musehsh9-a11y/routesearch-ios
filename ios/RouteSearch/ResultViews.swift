@@ -104,7 +104,14 @@ struct ResultView: View {
         }
         }
         .background(Color(.systemBackground))
-        .toolbar(.hidden, for: .navigationBar)
+        // 公式の戻るボタン（‹ Back）を出す。ナビゲーションバーを隠すと
+        // 左端フリック（interactive pop）も無効になるため、結果画面では
+        // バーを表示し、背景だけ透明にしてタイトルは出さない。
+        // 地図シート（fareTabsInHeader=false）はシートのルートで戻る先が
+        // 無いため従来どおり隠す（閉じるはスワイプダウン）。
+        .toolbar(fareTabsInHeader ? .visible : .hidden, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showBreakdown) {
             NavigationStack {
                 breakdownDetail
