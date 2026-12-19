@@ -57,6 +57,10 @@ struct MapSearchView: View {
     @State private var activeCategory: NearbyCategory?
     @State private var sheetDetent: PresentationDetent = .medium
     @FocusState private var searchFocused: Bool
+    /// 検索欄を編集中か。シート内のTextFieldのフォーカスは親ビューの
+    /// @FocusStateに反映されない（履歴も丸×も出なかった）ため、
+    /// onEditingChangedで直接受け取る。
+    @State private var searchEditing = false
 
     private var params: SearchParams {
         var p = SearchParams()
@@ -113,7 +117,7 @@ struct MapSearchView: View {
                 presentedResult = nil
                 runner.result = nil
             }
-            .sheet(isPresented: $searchOpen, onDismiss: { searchFocused = false }) {
+            .sheet(isPresented: $searchOpen, onDismiss: { searchEditing = false; searchFocused = false }) {
                 sheetContent
                     .presentationDetents([.medium, .large], selection: $sheetDetent)
                     .presentationDragIndicator(.visible)
@@ -252,6 +256,9 @@ struct MapSearchView: View {
     private var panelContent: some View {
         if !query.isEmpty {
             resultsScroll
+        } else if searchEditing && !showPanel {
+            // 検索欄をタップしたら（文字なし）履歴。文字が入れば上の結果になる。
+            historyList
         } else if activeCategory != nil {
             VStack(spacing: 0) {
                 categoryHeader
@@ -266,8 +273,6 @@ struct MapSearchView: View {
             Spacer()
         } else if showPanel {
             ScrollView { placePanel }
-        } else if searchFocused {
-            historyList
         } else {
             categoriesList
         }
@@ -285,13 +290,25 @@ struct MapSearchView: View {
         .padding(.vertical, 6)
     }
 
+    /// 検索欄の編集を終わらせる。@FocusStateだけではシート内の
+    /// キーボードが閉じないことがあるため、resignFirstResponderも送る
+    /// （閉じればonEditingChanged(false)も来る）。
+    private func endSearchEditing() {
+        searchEditing = false
+        searchFocused = false
+        UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder),
+            to: nil, from: nil, for: nil
+        )
+    }
+
     /// 検索まわり（入力・カテゴリ・結果）だけを初期状態に戻す。
     /// 場所・料金結果の状態は保持する（シートを閉じても続きから開ける）。
     private func resetSearchState() {
         query = ""
         searcher.clear()
         activeCategory = nil
-        searchFocused = false
+        endSearchEditing()
     }
 
     /// Appleマップ風の閉じるボタン（グレーの丸に×）。
@@ -327,7 +344,7 @@ struct MapSearchView: View {
 
     /// 丸×ボタンを出す条件：検索欄にフォーカス中／入力あり／カテゴリ結果表示中。
     private var showRoundX: Bool {
-        searchFocused || !query.isEmpty || activeCategory != nil
+        searchEditing || !query.isEmpty || activeCategory != nil
     }
 
     private var searchHeader: some View {
@@ -335,7 +352,9 @@ struct MapSearchView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.gray)
-                TextField("場所を検索", text: $query)
+                TextField("場所を検索", text: $query, onEditingChanged: { editing in
+                    searchEditing = editing
+                })
                     .focused($searchFocused)
                     .submitLabel(.search)
                     .onSubmit {
@@ -464,7 +483,7 @@ struct MapSearchView: View {
         query = ""
         searcher.clear()
         activeCategory = nil
-        searchFocused = false
+        endSearchEditing()
         Task {
             await pickPlace(
                 coordinate: result.coordinate,
@@ -605,7 +624,7 @@ struct MapSearchView: View {
     private func categoryRow(_ category: NearbyCategory) -> some View {
         Button {
             activeCategory = category
-            searchFocused = false
+            endSearchEditing()
             searcher.searchNearby(
                 term: category.term,
                 region: visibleRegion,
@@ -785,7 +804,7 @@ struct MapSearchView: View {
 
     private func runSearch() {
         let p = params
-        searchFocused = false
+        endSearchEditing()
         runner.result = nil
         Task {
             await runner.run(params: p) { response in
@@ -809,7 +828,7 @@ struct MapSearchView: View {
         runner.result = nil
         sheetDetent = .medium
         searchOpen = true
-        searchFocused = false
+        endSearchEditing()
         activeCategory = nil
         nearestFailed = false
         pinKm = nil
