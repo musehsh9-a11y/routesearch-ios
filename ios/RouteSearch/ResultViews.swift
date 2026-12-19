@@ -106,9 +106,11 @@ struct ResultView: View {
     @ObservedObject var selection: RouteSelection
 
     @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
     @State private var people: Int
     @State private var showBreakdown = false
     @State private var searchedAt = Date()
+    @State private var shareItem: ShareImageItem?
 
     init(loaded: LoadedResult, selection: RouteSelection) {
         self.loaded = loaded
@@ -170,7 +172,7 @@ struct ResultView: View {
                     actionRow
                     routeCard
                     navyBar
-                    totalCard
+                    totalCard(editable: true)
                     perPersonCard
                     breakdownCard
                 }
@@ -192,6 +194,9 @@ struct ResultView: View {
         .toolbar(.hidden, for: .navigationBar)
         .background {
             InteractivePopEnabler()
+        }
+        .sheet(item: $shareItem) { item in
+            ActivityView(activityItems: [item.image])
         }
         .sheet(isPresented: $showBreakdown) {
             NavigationStack {
@@ -248,9 +253,12 @@ struct ResultView: View {
             }
             .buttonStyle(.plain)
 
-            ShareLink(item: shareText) {
+            Button {
+                shareItem = renderShareImage().map { ShareImageItem(image: $0) }
+            } label: {
                 actionLabel(icon: "camera.fill", title: "シェア", color: .blue)
             }
+            .buttonStyle(.plain)
             Spacer()
         }
         .padding(.leading, 8)
@@ -267,13 +275,32 @@ struct ResultView: View {
         .foregroundStyle(color)
     }
 
-    private var shareText: String {
-        var lines = [params.routeTitle]
-        lines.append("高速料金（\(mode.rawValue)）：\(FareMath.yenText(tollYen))")
-        lines.append("ガソリン代：\(FareMath.yenText(gasolineYen))")
-        lines.append("合計：\(FareMath.yenText(totalYen))")
-        lines.append("距離：\(FareMath.kmText(response.distanceKm))")
-        return lines.joined(separator: "\n")
+    /// シェア用画像：画面スクショではなく、結果カードを固定幅で描画して画像化する。
+    /// 機種の画面サイズによらず途切れない（高さは内容に合わせて伸びる）。
+    private var shareSnapshotView: some View {
+        VStack(spacing: 0) {
+            ResultHeaderView(selection: selection, onBack: {})
+            VStack(alignment: .leading, spacing: 16) {
+                routeCard
+                navyBar
+                totalCard(editable: false)
+                perPersonCard
+                breakdownCard
+            }
+            .padding(.horizontal, 36)
+            .padding(.top, 16)
+            .padding(.bottom, 16)
+        }
+        .frame(width: 390)
+        .background(Color(.systemBackground))
+        .environment(\.colorScheme, colorScheme)
+    }
+
+    @MainActor
+    private func renderShareImage() -> UIImage? {
+        let renderer = ImageRenderer(content: shareSnapshotView)
+        renderer.scale = 3
+        return renderer.uiImage
     }
 
     // MARK: - From/To カード
@@ -368,7 +395,8 @@ struct ResultView: View {
 
     // MARK: - 合計・一人あたり・内訳
 
-    private var totalCard: some View {
+    /// editable=false はシェア画像用（人数入力欄をテキスト表示にする）。
+    private func totalCard(editable: Bool) -> some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(totalYen?.formatted(.number) ?? "—")
@@ -382,19 +410,30 @@ struct ResultView: View {
             Spacer()
             Text("÷")
                 .foregroundStyle(.secondary)
-            TextField("人数", value: $people, format: .number)
-                .keyboardType(.numberPad)
-                .multilineTextAlignment(.center)
-                .font(.headline)
-                .frame(width: 48, height: 36)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(Color(.separator), lineWidth: 1)
-                )
-                .onChange(of: people) { _, newValue in
-                    if newValue < 1 { people = 1 }
-                    if newValue > 99 { people = 99 }
-                }
+            if editable {
+                TextField("人数", value: $people, format: .number)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.center)
+                    .font(.headline)
+                    .frame(width: 48, height: 36)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color(.separator), lineWidth: 1)
+                    )
+                    .onChange(of: people) { _, newValue in
+                        if newValue < 1 { people = 1 }
+                        if newValue > 99 { people = 99 }
+                    }
+            } else {
+                Text("\(people)")
+                    .multilineTextAlignment(.center)
+                    .font(.headline)
+                    .frame(width: 48, height: 36)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color(.separator), lineWidth: 1)
+                    )
+            }
         }
         .padding(18)
         .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14))
@@ -603,4 +642,23 @@ private struct InteractivePopEnabler: UIViewControllerRepresentable {
             (navigationController?.viewControllers.count ?? 0) > 1
         }
     }
+}
+
+/// シェア画像をシートで出すためのラッパー。
+private struct ShareImageItem: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
+/// 標準の共有シート（画像共有用）。
+private struct ActivityView: UIViewControllerRepresentable {
+    let activityItems: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+    }
+
+    func updateUIViewController(
+        _ uiViewController: UIActivityViewController, context: Context
+    ) {}
 }
