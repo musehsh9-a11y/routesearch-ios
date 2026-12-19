@@ -66,17 +66,6 @@ struct ResultView: View {
         return departureDate.addingTimeInterval(TimeInterval(durationMinutes * 60))
     }
 
-    /// カード間の間隔。画面の高さに合わせて広げるが上限28ptまで。
-    /// それ以上余る縦は間隔に配らず下に置く（大きい画面で間延びさせない）。
-    /// 中身の概算高さ（アクション行＋カード5枚）から逆算する。
-    private func cardGap(availableHeight: CGFloat) -> CGFloat {
-        var contentHeight: CGFloat = 521
-        if params.hasVia { contentHeight += 64 }
-        if !fareTabsInHeader { contentHeight += 110 }
-        let gap = (availableHeight - contentHeight) / 5
-        return min(28, max(12, gap))
-    }
-
     var body: some View {
         GeometryReader { geo in
         ScrollView {
@@ -89,10 +78,9 @@ struct ResultView: View {
                     fareTabs
                 }
                 // カードは画面幅いっぱいにせず、左右に余白を取る（旧アプリの見本に合わせる）。
-                // カードの高さは中身＋一定余白で固定寄りにし、カード間の間隔にも
-                // 上限を付ける。Pro Max等の大きい画面で間隔が伸びて間延びしないよう、
-                // 余った縦は下に置く。小さい画面では従来どおりスクロールする。
-                VStack(alignment: .leading, spacing: cardGap(availableHeight: geo.size.height)) {
+                // カードの高さもカード間の間隔（16pt）も固定。大きい画面で余った縦は
+                // 下に置き、小さい画面で収まらなければスクロールする。
+                VStack(alignment: .leading, spacing: 16) {
                     actionRow
                     routeCard
                     navyBar
