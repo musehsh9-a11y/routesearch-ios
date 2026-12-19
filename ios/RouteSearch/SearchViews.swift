@@ -470,10 +470,7 @@ struct DepartureSheet: View {
             .padding(.horizontal, 20)
             .padding(.top, 24)
 
-            DatePicker("", selection: $draftDate, displayedComponents: [.date, .hourAndMinute])
-                .datePickerStyle(.wheel)
-                .labelsHidden()
-                .environment(\.locale, Locale(identifier: "ja_JP"))
+            DepartureWheelPicker(date: $draftDate)
                 .onChange(of: draftDate) { _, _ in
                     draftUseNow = false
                 }
@@ -512,6 +509,110 @@ struct DepartureSheet: View {
             useDeparture = true
             departure = draftDate
         }
+    }
+}
+
+/// 年入りホイール。標準DatePickerのホイール（日時）は年が出ないため、
+/// 年・月・日・時・分のホイールを自作する。
+struct DepartureWheelPicker: View {
+    @Binding var date: Date
+
+    private let calendar = Calendar.current
+    private static let weekdaySymbols = ["日", "月", "火", "水", "木", "金", "土"]
+
+    private var components: DateComponents {
+        calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+    }
+
+    private var yearRange: ClosedRange<Int> {
+        let year = components.year ?? 2026
+        let now = calendar.component(.year, from: Date())
+        return min(year, now - 5)...max(year, now + 10)
+    }
+
+    private var daysInMonth: Int {
+        calendar.range(of: .day, in: .month, for: date)?.count ?? 31
+    }
+
+    private func update(year: Int? = nil, month: Int? = nil, day: Int? = nil,
+                        hour: Int? = nil, minute: Int? = nil) {
+        var c = components
+        if let year { c.year = year }
+        if let month { c.month = month }
+        if let day { c.day = day }
+        if let hour { c.hour = hour }
+        if let minute { c.minute = minute }
+        // 月末を超えた日はその月の末日に寄せる
+        if let first = calendar.date(from: DateComponents(year: c.year, month: c.month, day: 1)),
+           let maxDay = calendar.range(of: .day, in: .month, for: first)?.count {
+            c.day = min(c.day ?? 1, maxDay)
+        }
+        c.second = 0
+        if let newDate = calendar.date(from: c) {
+            date = newDate
+        }
+    }
+
+    private var yearBinding: Binding<Int> {
+        Binding(get: { components.year ?? 2026 }, set: { update(year: $0) })
+    }
+    private var monthBinding: Binding<Int> {
+        Binding(get: { components.month ?? 1 }, set: { update(month: $0) })
+    }
+    private var dayBinding: Binding<Int> {
+        Binding(get: { components.day ?? 1 }, set: { update(day: $0) })
+    }
+    private var hourBinding: Binding<Int> {
+        Binding(get: { components.hour ?? 0 }, set: { update(hour: $0) })
+    }
+    private var minuteBinding: Binding<Int> {
+        Binding(get: { components.minute ?? 0 }, set: { update(minute: $0) })
+    }
+
+    private func dayLabel(_ day: Int) -> String {
+        let c = DateComponents(year: components.year, month: components.month, day: day)
+        guard let d = calendar.date(from: c) else { return "\(day)日" }
+        let weekday = calendar.component(.weekday, from: d)
+        return "\(day)日(\(Self.weekdaySymbols[weekday - 1]))"
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Picker("", selection: yearBinding) {
+                ForEach(yearRange, id: \.self) { year in
+                    Text("\(year)年").tag(year)
+                }
+            }
+            .frame(width: 92)
+            Picker("", selection: monthBinding) {
+                ForEach(1...12, id: \.self) { month in
+                    Text("\(month)月").tag(month)
+                }
+            }
+            .frame(width: 62)
+            Picker("", selection: dayBinding) {
+                ForEach(1...daysInMonth, id: \.self) { day in
+                    Text(dayLabel(day)).tag(day)
+                }
+            }
+            .frame(width: 92)
+            Picker("", selection: hourBinding) {
+                ForEach(0...23, id: \.self) { hour in
+                    Text("\(hour)").tag(hour)
+                }
+            }
+            .frame(width: 48)
+            Picker("", selection: minuteBinding) {
+                ForEach(0...59, id: \.self) { minute in
+                    Text(String(format: "%02d", minute)).tag(minute)
+                }
+            }
+            .frame(width: 48)
+        }
+        .pickerStyle(.wheel)
+        .labelsHidden()
+        .frame(height: 200)
+        .clipped()
     }
 }
 
