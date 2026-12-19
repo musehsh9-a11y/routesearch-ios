@@ -624,7 +624,7 @@ struct NodePickerView: View {
                             Image(systemName: "location.fill")
                                 .foregroundStyle(.blue)
                             Text("現在地")
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(.black)
                             Spacer()
                             if isResolving { ProgressView() }
                         }
