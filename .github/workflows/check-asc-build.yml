@@ -30,8 +30,10 @@ jobs:
           apps = get("/v1/apps?filter[bundleId]=myproject.tyari")
           app_id = apps["data"][0]["id"]
           print("app_id:", app_id, apps["data"][0]["attributes"].get("name"))
-          builds = get(f"/v1/builds?filter[app]={app_id}&sort=-uploadedDate&limit=5")
+          builds = get(f"/v1/builds?filter[app]={app_id}&sort=-uploadedDate&limit=5&include=preReleaseVersion")
+          vers = {i["id"]: i["attributes"].get("version") for i in builds.get("included", [])}
           for b in builds["data"]:
               a = b["attributes"]
-              print("build", a.get("version"), a.get("processingState"), a.get("uploadedDate"), "expired:", a.get("expired"))
+              prv = b.get("relationships", {}).get("preReleaseVersion", {}).get("data") or {}
+              print("build", a.get("version"), "marketing:", vers.get(prv.get("id")), a.get("processingState"), a.get("uploadedDate"), "expired:", a.get("expired"))
           PY
