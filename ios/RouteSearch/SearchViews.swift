@@ -85,7 +85,7 @@ struct SearchView: View {
                 Text(runner.errorMessage ?? "")
             }
             .sheet(item: $pickerTarget) { target in
-                NodePickerView(title: target.title) { node, place, coordinate in
+                NodePickerView(title: target.title, showCurrentLocation: target == .from) { node, place, coordinate in
                     selection.set(target, node: node, place: place, coordinate: coordinate)
                 }
             }
@@ -558,6 +558,8 @@ struct VehicleSheet: View {
 /// 地名と現在地は最寄りICに変換して返す。
 struct NodePickerView: View {
     let title: String
+    /// 現在地は出発地の選択でだけ出す（到着地・経由地では不要）。
+    var showCurrentLocation = true
     let onSelect: (NodeDTO, String?, PlaceCoordinate?) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -613,6 +615,7 @@ struct NodePickerView: View {
                     Text(errorMessage).foregroundStyle(.red)
                 }
 
+                if showCurrentLocation {
                 Section {
                     Button {
                         Task { await pickCurrentLocation() }
@@ -627,6 +630,7 @@ struct NodePickerView: View {
                         }
                     }
                     .disabled(isResolving)
+                }
                 }
 
                 if query.isEmpty && !historyPlaces.isEmpty {

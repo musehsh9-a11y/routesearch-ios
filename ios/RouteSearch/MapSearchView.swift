@@ -209,7 +209,7 @@ struct MapSearchView: View {
         }
         .padding(.top, 22)
         .sheet(item: $pickerTarget) { target in
-            NodePickerView(title: target.title) { node, place, coordinate in
+            NodePickerView(title: target.title, showCurrentLocation: target == .from) { node, place, coordinate in
                 selection.set(target, node: node, place: place, coordinate: coordinate)
                 showPanel = true
             }
