@@ -705,10 +705,7 @@ struct NodePickerView: View {
                     }
                 }
 
-                if !isLoading && query.isEmpty && historyPlaces.isEmpty {
-                    Text("地名（例：なんば、大阪）やIC名で検索できます")
-                        .foregroundStyle(.secondary)
-                } else if !isLoading && icResults.isEmpty && completer.completions.isEmpty && errorMessage == nil {
+                if !isLoading && !query.isEmpty && icResults.isEmpty && completer.completions.isEmpty && errorMessage == nil {
                     Text("見つかりませんでした")
                         .foregroundStyle(.secondary)
                 }
