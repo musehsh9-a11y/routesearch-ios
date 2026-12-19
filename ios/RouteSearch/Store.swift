@@ -18,11 +18,25 @@ final class AppStore: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        history = Self.load([HistoryEntry].self, key: historyKey, defaults: defaults) ?? []
+        // 既存の重複（同じFrom→経由→To）は読み込み時にまとめる（新しい方を残す）。
+        history = Self.deduplicated(Self.load([HistoryEntry].self, key: historyKey, defaults: defaults) ?? [])
         courses = Self.load([MyCourse].self, key: coursesKey, defaults: defaults) ?? []
+        save(history, key: historyKey)
     }
 
     // MARK: 履歴
+
+    /// 同じ区間かどうかの判定キー（表示名のFrom・経由・To）。
+    /// 現在地は座標が毎回変わるので座標では比べない。
+    private static func routeKey(_ params: SearchParams) -> String {
+        [params.displayFrom, params.hasVia ? params.displayVia : "", params.displayTo]
+            .joined(separator: "|")
+    }
+
+    private static func deduplicated(_ entries: [HistoryEntry]) -> [HistoryEntry] {
+        var seen: Set<String> = []
+        return entries.filter { seen.insert(routeKey($0.params)).inserted }
+    }
 
     func recordSearch(params: SearchParams, response: FareResponse) {
         let entry = HistoryEntry(
@@ -31,6 +45,8 @@ final class AppStore: ObservableObject {
             etcFare: response.applied.etc ?? response.fares.etc,
             distanceKm: response.distanceKm
         )
+        // 同じ区間が既にあれば消して先頭へ（重複させない）。
+        history.removeAll { Self.routeKey($0.params) == Self.routeKey(params) }
         history.insert(entry, at: 0)
         if history.count > historyLimit {
             history = Array(history.prefix(historyLimit))

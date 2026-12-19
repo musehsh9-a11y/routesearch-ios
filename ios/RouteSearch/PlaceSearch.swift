@@ -149,7 +149,12 @@ final class PlaceRecentsStore: ObservableObject {
         if let data = UserDefaults.standard.data(forKey: key),
            let decoded = try? JSONDecoder().decode([PlaceRecent].self, from: data) {
             // 海外の履歴は残さない（過去に記録された分も読み込み時に落とす）。
-            recents = decoded.filter { JapanBounds.contains(latitude: $0.lat, longitude: $0.lon) }
+            // 既存の同名の重複も読み込み時にまとめる（新しい方を残す）。
+            var seen: Set<String> = []
+            recents = decoded.filter {
+                JapanBounds.contains(latitude: $0.lat, longitude: $0.lon)
+                    && seen.insert($0.name).inserted
+            }
         }
     }
 
@@ -464,7 +469,8 @@ extension AppStore {
         func add(nodeId: String, nodeName: String, routeName: String, placeName: String, coordinate: PlaceCoordinate?) {
             guard !nodeId.isEmpty, placeName != "現在地" else { return }
             let place = HistoryPlace(nodeId: nodeId, nodeName: nodeName, routeName: routeName, placeName: placeName, coordinate: coordinate)
-            guard seen.insert(place.id).inserted else { return }
+            // 最寄りICが違っても同じ表示名の場所は1件にまとめる。
+            guard seen.insert(place.displayName).inserted else { return }
             places.append(place)
         }
         func addAll(_ params: SearchParams) {

@@ -535,8 +535,8 @@ struct MapSearchView: View {
     /// 検索欄をタップしたときだけ表示し、文字が入ったら結果に切り替わる。
     private var mapHistoryPlaces: [HistoryPlace] {
         var places = store.historyPlaces
-        let known = Set(places.map(\.displayName))
-        for recent in placeRecents.recents where !known.contains(recent.name) {
+        var known = Set(places.map(\.displayName))
+        for recent in placeRecents.recents where known.insert(recent.name).inserted {
             places.append(HistoryPlace(
                 nodeId: "",
                 nodeName: "",
