@@ -11,14 +11,48 @@ enum TopTab: String, CaseIterable {
 enum MainTab {
     case search
     case map
+    case settings
 }
 
 struct ContentView: View {
     @StateObject private var selection = RouteSelection()
     @State private var mainTab: MainTab = .search
     @State private var topTab: TopTab = .input
+    /// TestFlight確認モードで選択中の画面サイズ（nil = 元のサイズ）。
+    @State private var sizePreset: ScreenSizePreset?
 
     var body: some View {
+        // TestFlight確認モード：選択サイズの枠の中にアプリ全体を表示する。
+        if TestFlightCheck.isTestFlight, let preset = sizePreset {
+            GeometryReader { geo in
+                let scale = min(1, geo.size.width / preset.width, geo.size.height / preset.height)
+                ZStack {
+                    Color(white: 0.15).ignoresSafeArea()
+                    appBody
+                        .frame(width: preset.width, height: preset.height)
+                        .background(Color(.systemBackground))
+                        .clipped()
+                        .overlay(Rectangle().stroke(Color.red, lineWidth: 2))
+                        .scaleEffect(scale)
+                    VStack {
+                        Spacer()
+                        Text("\(preset.name) \(Int(preset.width))×\(Int(preset.height))pt"
+                             + (scale < 1 ? "（\(Int(scale * 100))%に縮小表示）" : ""))
+                            .font(.caption).bold()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(Color.black.opacity(0.6), in: Capsule())
+                            .padding(.bottom, 8)
+                    }
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+            }
+        } else {
+            appBody
+        }
+    }
+
+    private var appBody: some View {
         VStack(spacing: 0) {
             // 状態を保持するため、両タブを載せたまま切り替える。
             ZStack {
@@ -28,6 +62,11 @@ struct ContentView: View {
                 MapSearchView(selection: selection)
                     .opacity(mainTab == .map ? 1 : 0)
                     .allowsHitTesting(mainTab == .map)
+                if TestFlightCheck.isTestFlight {
+                    DebugSettingsView(sizePreset: $sizePreset)
+                        .opacity(mainTab == .settings ? 1 : 0)
+                        .allowsHitTesting(mainTab == .settings)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -41,6 +80,9 @@ struct ContentView: View {
         HStack(spacing: 0) {
             tabButton(tab: .search, title: "検索", icon: "location.north.fill")
             tabButton(tab: .map, title: "Map", icon: "map.fill")
+            if TestFlightCheck.isTestFlight {
+                tabButton(tab: .settings, title: "設定", icon: "gearshape.fill")
+            }
         }
         .padding(.top, 8)
         .padding(.bottom, 6)
@@ -228,5 +270,93 @@ enum ScreenshotDummy {
             dataVersion: "screenshot"
         )
         return LoadedResult(response: response, params: params)
+    }
+}
+
+
+/// TestFlight判定。Apple公式の専用APIは無いため、標準的な方法を使う：
+/// レシートが sandboxReceipt（TestFlightはサンドボックス環境）で、
+/// かつ embedded.mobileprovision が無い（開発/アドホック配布ではない）場合にTestFlight。
+/// App Store版は本番レシート（receipt）なので false になる。
+enum TestFlightCheck {
+    static var isTestFlight: Bool {
+        #if DEBUG
+        return true
+        #else
+        guard Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt" else {
+            return false
+        }
+        return Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision") == nil
+        #endif
+    }
+}
+
+/// 主要iPhoneの画面サイズ（pt、縦向き）。
+/// 出典：Apple Human Interface Guidelines「Layout」の機種別寸法表。
+struct ScreenSizePreset: Identifiable, Equatable {
+    let name: String
+    let width: CGFloat
+    let height: CGFloat
+    var id: String { "\(Int(width))x\(Int(height))" }
+
+    static let all: [ScreenSizePreset] = [
+        .init(name: "iPhone SE（第2/3世代）", width: 375, height: 667),
+        .init(name: "iPhone 12/13 mini・X系", width: 375, height: 812),
+        .init(name: "iPhone 12/13/14・16e", width: 390, height: 844),
+        .init(name: "iPhone 15/16系", width: 393, height: 852),
+        .init(name: "iPhone 16 Pro系", width: 402, height: 874),
+        .init(name: "iPhone 11/XR", width: 414, height: 896),
+        .init(name: "iPhone 12/13 Pro Max・14 Plus", width: 428, height: 926),
+        .init(name: "iPhone 15/16 Plus系", width: 430, height: 932),
+        .init(name: "iPhone 16 Pro Max系", width: 440, height: 956),
+    ]
+}
+
+/// TestFlightだけに出る設定タブ：画面サイズ確認モード。
+struct DebugSettingsView: View {
+    @Binding var sizePreset: ScreenSizePreset?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("画面サイズ確認（TestFlightのみ）") {
+                    row(title: "元のサイズ", subtitle: "この端末のサイズで表示", selected: sizePreset == nil) {
+                        sizePreset = nil
+                    }
+                    ForEach(ScreenSizePreset.all) { preset in
+                        row(
+                            title: preset.name,
+                            subtitle: "\(Int(preset.width)) × \(Int(preset.height)) pt",
+                            selected: sizePreset == preset
+                        ) {
+                            sizePreset = preset
+                        }
+                    }
+                }
+                Section {
+                    Text("選ぶとアプリ全体がそのサイズの枠（赤枠）の中に表示されます。端末より大きいサイズは縮小表示になります。戻すときは「元のサイズ」を選んでください。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("設定")
+        }
+    }
+
+    private func row(title: String, subtitle: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(.primary)
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark").foregroundStyle(Color.blue)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
