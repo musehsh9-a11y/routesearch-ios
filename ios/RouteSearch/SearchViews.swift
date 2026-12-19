@@ -571,6 +571,8 @@ struct NodePickerView: View {
     @State private var icResults: [NodeDTO] = []
     @State private var isLoading = false
     @State private var isResolving = false
+    /// 解決中の行（現在地／場所候補）。タップ直後にスピナーを出して反応を返す。
+    @State private var resolvingKey: String?
     @State private var errorMessage: String?
 
     private let client = APIClient()
@@ -627,11 +629,10 @@ struct NodePickerView: View {
                             Text("現在地")
                                 .foregroundStyle(.black)
                             Spacer()
-                            if isResolving { ProgressView() }
+                            if resolvingKey == "currentLocation" { ProgressView() }
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
                     .disabled(isResolving)
                 }
                 }
@@ -661,7 +662,6 @@ struct NodePickerView: View {
                                 }
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
                             .disabled(isResolving)
                         }
                     }
@@ -683,10 +683,12 @@ struct NodePickerView: View {
                                         }
                                     }
                                     Spacer()
+                                    if resolvingKey == completion.title + completion.subtitle {
+                                        ProgressView()
+                                    }
                                 }
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
                             .disabled(isResolving)
                         }
                     }
@@ -713,7 +715,7 @@ struct NodePickerView: View {
                                 }
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .disabled(isResolving)
                         }
                     }
                 }
@@ -757,6 +759,8 @@ struct NodePickerView: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -772,7 +776,8 @@ struct NodePickerView: View {
 
     private func pickCurrentLocation() async {
         isResolving = true
-        defer { isResolving = false }
+        resolvingKey = "currentLocation"
+        defer { isResolving = false; resolvingKey = nil }
         if location.isDenied {
             errorMessage = "位置情報が許可されていません。設定アプリで許可してください。"
             return
@@ -786,7 +791,8 @@ struct NodePickerView: View {
 
     private func pickPlace(_ completion: MKLocalSearchCompletion) async {
         isResolving = true
-        defer { isResolving = false }
+        resolvingKey = completion.title + completion.subtitle
+        defer { isResolving = false; resolvingKey = nil }
         guard let resolved = await completer.resolve(completion) else {
             errorMessage = "場所を取得できませんでした。"
             return
@@ -818,7 +824,7 @@ struct NodePickerView: View {
             return
         }
         // 入力のたびに叩かないよう少し待つ（キャンセルされたら中断）。
-        try? await Task.sleep(for: .milliseconds(300))
+        try? await Task.sleep(for: .milliseconds(150))
         if Task.isCancelled { return }
         isLoading = true
         defer { isLoading = false }
@@ -864,6 +870,25 @@ private struct KeyboardDismissTapInstaller: UIViewRepresentable {
         ) -> Bool {
             true
         }
+
+        /// ボタン・リスト行・入力欄のタップではキーボードを閉じない。
+        /// 候補を押すたびにキーボードが閉じてリストが跳ねると、
+        /// タップが効いていないように感じるため。余白タップのときだけ閉じる。
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldReceive touch: UITouch
+        ) -> Bool {
+            var view = touch.view
+            while let current = view {
+                if current is UIControl || current is UITextField
+                    || current is UITextView || current is UICollectionViewCell
+                    || current is UITableViewCell {
+                    return false
+                }
+                view = current.superview
+            }
+            return true
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -878,7 +903,9 @@ private struct KeyboardDismissTapInstaller: UIViewRepresentable {
     func updateUIView(_ uiView: UIView, context: Context) {
         let coordinator = context.coordinator
         DispatchQueue.main.async {
-            guard let host = uiView.superview, coordinator.attachedView !== host else { return }
+            guard let host = uiView.superview else { return }
+            Self.disableTouchDelay(in: host)
+            guard coordinator.attachedView !== host else { return }
             if let old = coordinator.recognizer {
                 coordinator.attachedView?.removeGestureRecognizer(old)
             }
@@ -891,6 +918,17 @@ private struct KeyboardDismissTapInstaller: UIViewRepresentable {
             host.addGestureRecognizer(recognizer)
             coordinator.recognizer = recognizer
             coordinator.attachedView = host
+        }
+    }
+
+    /// UIScrollViewは既定でタッチを少し遅らせてスクロール判定をするため、
+    /// ボタンの押下ハイライトが遅れて反応が悪く感じる。遅延を切る。
+    private static func disableTouchDelay(in view: UIView) {
+        if let scrollView = view as? UIScrollView {
+            scrollView.delaysContentTouches = false
+        }
+        for subview in view.subviews {
+            disableTouchDelay(in: subview)
         }
     }
 
