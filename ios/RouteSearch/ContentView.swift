@@ -72,6 +72,10 @@ struct ContentView: View {
 
             bottomBar
         }
+        // キーボードで下タブバーが押し上げられないよう固定する。
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        // 入力欄以外のところをタップしたらキーボードを閉じる（アプリ全体）。
+        .dismissKeyboardOnBackgroundTap()
     }
 
     /// 下タブ：Apple標準の浮いたピルは使わず、画面幅いっぱいのバーにする

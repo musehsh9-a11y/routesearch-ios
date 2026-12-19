@@ -727,6 +727,7 @@ struct NodePickerView: View {
             }
         }
         .presentationDetents([.large])
+        .dismissKeyboardOnBackgroundTap()
     }
 
     /// シート上部の自作検索欄（標準.searchableは下に付くため使わない）。

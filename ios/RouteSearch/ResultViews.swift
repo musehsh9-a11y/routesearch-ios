@@ -100,6 +100,7 @@ struct ResultView: View {
         }
         }
         .background(Color(.systemBackground))
+        .dismissKeyboardOnBackgroundTap()
         // 戻るボタンはヘッダー（Result見出しの左）の自作ボタンを使うため、
         // 標準ナビゲーションバーは隠す。バーを隠すと左端フリック
         // （interactive pop）も無効になるので、gesture delegateを差し替えて
