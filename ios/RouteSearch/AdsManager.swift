@@ -22,19 +22,10 @@ enum AdsConfig {
     /// Interstitial unit: 3033425540.
     static let interstitialUnitID = "ca-app-pub-1068770674982885/3033425540"
 
-    /// True on TestFlight builds, detected from the App Store receipt
-    /// (TestFlight receipts are named "sandboxReceipt"; App Store builds
-    /// have a plain "receipt"). Local debug builds are sandbox too.
-    static var isTestFlightBuild: Bool {
-        Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
-    }
-
-    /// Ads are fully disabled on TestFlight so store screenshots and
-    /// hands-on testing stay clean (user request 2026-11-25). App Store
-    /// builds serve ads normally.
+    /// Ads also run on TestFlight (user request 2026-12-19 「出してみて」),
+    /// using the production units as-is. Only screenshot runs stay clean.
     static var adsEnabled: Bool {
-        !isTestFlightBuild
-            && !ProcessInfo.processInfo.arguments.contains("-ScreenshotResult")
+        !ProcessInfo.processInfo.arguments.contains("-ScreenshotResult")
     }
 }
 
