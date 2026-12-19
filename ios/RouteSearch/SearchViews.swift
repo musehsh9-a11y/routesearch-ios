@@ -640,7 +640,7 @@ struct NodePickerView: View {
                                         Text(place.displayName).foregroundStyle(.black)
                                         Text(place.placeName.isEmpty ? place.routeName : "最寄りIC：\(place.nodeName)")
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(.gray)
                                     }
                                     Spacer()
                                 }
@@ -663,7 +663,7 @@ struct NodePickerView: View {
                                         if !completion.subtitle.isEmpty {
                                             Text(completion.subtitle)
                                                 .font(.caption)
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(.gray)
                                         }
                                     }
                                     Spacer()
@@ -690,12 +690,12 @@ struct NodePickerView: View {
                                         Text(node.name).foregroundStyle(.black)
                                         Text(node.routeName)
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(.gray)
                                     }
                                     Spacer()
                                     Text(node.kindLabel)
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.gray)
                                 }
                                 .contentShape(Rectangle())
                             }

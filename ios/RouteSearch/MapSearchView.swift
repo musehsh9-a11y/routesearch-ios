@@ -580,7 +580,7 @@ struct MapSearchView: View {
                     if !place.nodeName.isEmpty {
                         Text(place.placeName.isEmpty ? place.routeName : "最寄りIC：\(place.nodeName)")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.gray)
                             .lineLimit(1)
                     }
                 }
