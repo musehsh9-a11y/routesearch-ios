@@ -222,6 +222,7 @@ struct MapSearchView: View {
             panelContent
         }
         .padding(.top, 22)
+        .keyboardCloseToolbar()
         .sheet(item: $pickerTarget) { target in
             NodePickerView(title: target.title, showCurrentLocation: target == .from) { node, place, coordinate in
                 selection.set(target, node: node, place: place, coordinate: coordinate)

@@ -93,6 +93,7 @@ struct ResultScreenView: View {
             ResultView(loaded: loaded, selection: selection)
         }
         .background(Color(.systemBackground))
+        .keyboardCloseToolbar()
     }
 }
 

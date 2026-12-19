@@ -41,6 +41,7 @@ struct ContentView: View {
         .ignoresSafeArea(.keyboard, edges: .bottom)
         // 入力欄以外のところをタップしたらキーボードを閉じる（アプリ全体）。
         .dismissKeyboardOnBackgroundTap()
+        .keyboardCloseToolbar()
     }
 
     /// 下タブ：Apple標準の浮いたピルは使わず、画面幅いっぱいのバーにする

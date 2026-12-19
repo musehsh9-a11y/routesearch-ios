@@ -853,6 +853,7 @@ struct NodePickerView: View {
         }
         .presentationDetents([.large])
         .dismissKeyboardOnBackgroundTap()
+        .keyboardCloseToolbar()
     }
 
     /// シート上部の自作検索欄（標準.searchableは下に付くため使わない）。
@@ -952,11 +953,27 @@ struct NodePickerView: View {
 // MARK: - キーボードの片付け
 
 extension View {
-    /// 余白をタップしたらキーボードを閉じる（完了ボタンは付けない方針）。
+    /// 余白をタップしたらキーボードを閉じる。
     /// SwiftUIのTapGestureを重ねるとListの行ボタンが押せなくなるため、
     /// タッチを奪わない（cancelsTouchesInView=false）UIKitの認識器を使う。
     func dismissKeyboardOnBackgroundTap() -> some View {
         background(KeyboardDismissTapInstaller())
+    }
+
+    /// キーボード上のツールバーに「閉じる」ボタンを付ける。
+    /// 画面・シートのルートに付ければ、その中の入力欄全部で出る。
+    func keyboardCloseToolbar() -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("閉じる") {
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder),
+                        to: nil, from: nil, for: nil
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1013,7 +1030,10 @@ private struct KeyboardDismissTapInstaller: UIViewRepresentable {
     func updateUIView(_ uiView: UIView, context: Context) {
         let coordinator = context.coordinator
         DispatchQueue.main.async {
-            guard let host = uiView.superview else { return }
+            // 認識器はウィンドウに付ける。backgroundの親ビューに付けると、
+            // そのビューはコンテンツの兄弟（背面）なので、コンテンツ側で
+            // ヒットしたタッチが届かず、どこを押しても閉じなかった。
+            guard let host = uiView.window else { return }
             Self.disableTouchDelay(in: host)
             guard coordinator.attachedView !== host else { return }
             if let old = coordinator.recognizer {
