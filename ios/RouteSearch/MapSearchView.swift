@@ -38,7 +38,6 @@ struct MapSearchView: View {
     @State private var pin: CLLocationCoordinate2D?
     @State private var pinName: String?
     @State private var pinCategory: MKPointOfInterestCategory?
-    @State private var pinKm: Double?
     @State private var featureSelection: MapFeature?
     @State private var nearestFailed = false
     @State private var outsideJapan = false
@@ -98,6 +97,15 @@ struct MapSearchView: View {
     /// From/To行から同じことができるので出さない。
     private var showsSearchBar: Bool {
         !showPanel && runner.result == nil
+    }
+
+    /// 現在地から選んだ場所までの距離（km）。現在地が取れていなければ nil
+    /// （その場合は距離表示を出さない）。
+    private var pinDistanceKm: Double? {
+        guard let pin, let userCoordinate else { return nil }
+        let from = CLLocation(latitude: userCoordinate.latitude, longitude: userCoordinate.longitude)
+        let to = CLLocation(latitude: pin.latitude, longitude: pin.longitude)
+        return from.distance(from: to) / 1000
     }
 
     /// ピンの色：カテゴリが分かればその色、住所などカテゴリなし／未対応は赤。
@@ -330,7 +338,6 @@ struct MapSearchView: View {
         pin = nil
         pinName = nil
         pinCategory = nil
-        pinKm = nil
         featureSelection = nil
         nearestFailed = false
         outsideJapan = false
@@ -663,7 +670,7 @@ struct MapSearchView: View {
                                 .font(.caption)
                                 .foregroundStyle(.red)
                         } else if let to = selection.toNode {
-                            Text(pinKm.map { "最寄りIC：\(to.name)（約 \(String(format: "%.1f", $0)) km）" } ?? "最寄りIC：\(to.name)")
+                            Text(pinDistanceKm.map { "最寄りIC：\(to.name)（約 \(String(format: "%.1f", $0)) km）" } ?? "最寄りIC：\(to.name)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         } else if nearestFailed {
@@ -831,7 +838,15 @@ struct MapSearchView: View {
         endSearchEditing()
         activeCategory = nil
         nearestFailed = false
-        pinKm = nil
+        // 距離表示（現在地→場所）のため、現在地が未取得なら取っておく。
+        // 取れなければ距離は出さない。パネル表示は待たせない。
+        if userCoordinate == nil {
+            Task {
+                if let coordinate = await location.currentCoordinate() {
+                    userCoordinate = coordinate
+                }
+            }
+        }
         pin = coordinate
         pinCategory = category
         // 施設アイコンのタップでも自前のMarkerで示すので、MapKit側の
@@ -872,7 +887,6 @@ struct MapSearchView: View {
             nearestFailed = true
             return
         }
-        pinKm = nearest.km
         selection.set(.to, node: nearest.node, place: pinName, coordinate: PlaceCoordinate(lat: coordinate.latitude, lon: coordinate.longitude))
         if selection.fromNode == nil {
             await setFromCurrentLocation()
