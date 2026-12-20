@@ -1,7 +1,7 @@
 # Codemagic ワークフロー定義
 #
 # GitHub Actions の macOS ランナー待ち（容量不足で queued のまま cancelled）
-# の代替として用意。無料枠は macOS 500分/月（Mac mini M1）なので、
+# の代替として用意。無料枠は macOS（Mac mini M2）なので、
 # トリガーは main への push と手動実行のみに絞る。PR では走らせない。
 # Codemagic にはパスフィルタが無いため、ios/ 以外の変更でも main push
 # では走る。無駄が気になる場合は Codemagic 側で自動トリガーを止めて
@@ -16,7 +16,7 @@ workflows:
   ios-build:
     name: iOS Simulator Build (no signing)
     max_build_duration: 30
-    instance_type: mac_mini_m1
+    instance_type: mac_mini_m2
     triggering:
       events:
         - push
@@ -52,7 +52,7 @@ workflows:
   testflight:
     name: TestFlight Upload (manual only, not yet enabled)
     max_build_duration: 60
-    instance_type: mac_mini_m1
+    instance_type: mac_mini_m2
     environment:
       xcode: latest
       groups:
@@ -73,6 +73,10 @@ workflows:
           mkdir -p ~/.appstoreconnect/private_keys ~/private_keys
           printf '%s' "$APP_STORE_CONNECT_API_KEY_CONTENT" > ~/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8
           cp ~/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8 ~/private_keys/
+      - name: Xcode / SDK version
+        script: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
       - name: Archive (automatic signing via API key)
         script: |
           xcodebuild archive \
@@ -136,7 +140,7 @@ workflows:
   ios-screenshot:
     name: iOS Simulator Screenshots (manual only)
     max_build_duration: 30
-    instance_type: mac_mini_m1
+    instance_type: mac_mini_m2
     environment:
       xcode: latest
     scripts:
