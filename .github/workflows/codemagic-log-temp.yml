@@ -1,0 +1,48 @@
+name: Codemagic Log (temporary)
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        required: true
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch Codemagic build log
+        env:
+          CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
+          BUILD_ID: ${{ inputs.build_id }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request
+          token = os.environ["CODEMAGIC_API_TOKEN"]
+          build_id = os.environ["BUILD_ID"]
+          def get(path):
+              req = urllib.request.Request("https://api.codemagic.io" + path,
+                                           headers={"x-auth-token": token})
+              with urllib.request.urlopen(req) as r:
+                  return r.read().decode("utf-8", "replace")
+          data = json.loads(get(f"/builds/{build_id}"))
+          build = data.get("build", data)
+          print("status:", build.get("status"))
+          print("config:", json.dumps(build.get("config") or {}, ensure_ascii=False)[:1000])
+          for a in build.get("buildActions", []):
+              print("STEP", a.get("_id"), a.get("status"), a.get("name"))
+          for a in build.get("buildActions", []):
+              if a.get("name") in ("Xcode / SDK version", "Archive (automatic signing via API key)"):
+                  print(f"\n===== LOG: {a.get('name')} =====")
+                  try:
+                      log = get(f"/builds/{build_id}/step/{a.get('_id')}")
+                  except Exception as e:
+                      print("log fetch failed:", e)
+                      continue
+                  lines = log.splitlines()
+                  if a.get("name").startswith("Archive"):
+                      keep = [l for l in lines if any(k in l.lower() for k in
+                              ("error:", "error ", "failed", "signing", "provisioning", "certificate", "sdk", "xcode"))]
+                      print("\n".join(keep[-80:]))
+                      print("----- tail -----")
+                      print("\n".join(lines[-40:]))
+                  else:
+                      print("\n".join(lines[-20:]))
+          PY
