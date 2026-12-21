@@ -44,6 +44,15 @@ struct ResultHeaderView: View {
                     .fill(Color(.separator))
                     .frame(height: 0.5)
             }
+
+            // ETC2.0はETCと同額表示のため、割引が反映されていないことを注記する。
+            if selection.fareMode == .etc2 {
+                Text("ETCと同額表示です。圏央道などのETC2.0割引は含みません。")
+                    .font(.caption2)
+                    .foregroundStyle(.gray)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+            }
         }
         .padding(.top, 10)
         .background(Color(.systemBackground))

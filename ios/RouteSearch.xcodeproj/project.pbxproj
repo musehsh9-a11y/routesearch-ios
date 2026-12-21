@@ -21,6 +21,7 @@
 		D1A2B3C4E5F60041 /* AdsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A2B3C4E5F60040 /* AdsManager.swift */; };
 		D1A2B3C4E5F60046 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = D1A2B3C4E5F60044 /* GoogleMobileAds */; };
 		D1A2B3C4E5F60047 /* GoogleUserMessagingPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = D1A2B3C4E5F60045 /* GoogleUserMessagingPlatform */; };
+		D1A2B3C4E5F60052 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = D1A2B3C4E5F60050 /* Localizable.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -38,6 +39,7 @@
 		D1A2B3C4E5F6002D /* RouteSearch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RouteSearch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D1A2B3C4E5F6002E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D1A2B3C4E5F60040 /* AdsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdsManager.swift; sourceTree = "<group>"; };
+		D1A2B3C4E5F60051 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -69,6 +71,7 @@
 				D1A2B3C4E5F60040 /* AdsManager.swift */,
 				D1A2B3C4E5F6002B /* Assets.xcassets */,
 				D1A2B3C4E5F6002E /* Info.plist */,
+				D1A2B3C4E5F60050 /* Localizable.strings */,
 			);
 			path = RouteSearch;
 			sourceTree = "<group>";
@@ -130,9 +133,10 @@
 			};
 			buildConfigurationList = D1A2B3C4E5F60038 /* Build configuration list for PBXProject "RouteSearch" */;
 			compatibilityVersion = "Xcode 14.0";
-			developmentRegion = en;
+			developmentRegion = ja;
 			hasScannedForEncodings = 0;
 			knownRegions = (
+				ja,
 				en,
 				Base,
 			);
@@ -156,10 +160,22 @@
 			buildActionMask = 2147483647;
 			files = (
 				D1A2B3C4E5F6000B /* Assets.xcassets in Resources */,
+				D1A2B3C4E5F60052 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXVariantGroup section */
+		D1A2B3C4E5F60050 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				D1A2B3C4E5F60051 /* ja */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin PBXSourcesBuildPhase section */
 		D1A2B3C4E5F60037 /* Sources */ = {

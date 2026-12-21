@@ -1,0 +1,2 @@
+/* Japanese localization. UI strings are written in Japanese in source;
+   this file exists so the bundle declares Japanese as a supported language. */
