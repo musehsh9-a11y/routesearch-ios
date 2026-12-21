@@ -8,20 +8,25 @@ jobs:
   log:
     runs-on: ubuntu-latest
     steps:
-      - name: Query Codemagic build steps
+      - name: Query Codemagic build step log
         env:
           CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
         run: |
           curl -sS -H "x-auth-token: $CODEMAGIC_API_TOKEN" "https://api.codemagic.io/builds/${{ inputs.build_id }}" > /tmp/build.json
           python3 - <<'PY'
-          import json
+          import json, os, urllib.request
           d=json.load(open('/tmp/build.json'))
           b=d.get('build',d)
-          print('status:', b.get('status'))
           for a in b.get('buildActions',[]):
-              print(a.get('name'), a.get('status'), a.get('duration'))
-              if a.get('status') not in ('success','skipped',None):
-                  print('  subactions:')
-                  for s in a.get('subactions',[]):
-                      print('   ', s.get('name'), s.get('status'))
+              if a.get('status')=='failed':
+                  sid=a.get('_id') or a.get('id')
+                  print('failed step:', a.get('name'), sid, list(a.keys()))
+                  req=urllib.request.Request(f"https://api.codemagic.io/builds/${{ inputs.build_id }}/step/{sid}",
+                      headers={'x-auth-token': os.environ['CODEMAGIC_API_TOKEN']})
+                  try:
+                      with urllib.request.urlopen(req) as r:
+                          txt=r.read().decode(errors='replace')
+                      print(txt[-6000:])
+                  except Exception as e:
+                      print('step log error:', e)
           PY
