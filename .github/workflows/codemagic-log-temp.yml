@@ -1,0 +1,27 @@
+name: Codemagic Log (temporary)
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        required: true
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query Codemagic build steps
+        env:
+          CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
+        run: |
+          curl -sS -H "x-auth-token: $CODEMAGIC_API_TOKEN" "https://api.codemagic.io/builds/${{ inputs.build_id }}" > /tmp/build.json
+          python3 - <<'PY'
+          import json
+          d=json.load(open('/tmp/build.json'))
+          b=d.get('build',d)
+          print('status:', b.get('status'))
+          for a in b.get('buildActions',[]):
+              print(a.get('name'), a.get('status'), a.get('duration'))
+              if a.get('status') not in ('success','skipped',None):
+                  print('  subactions:')
+                  for s in a.get('subactions',[]):
+                      print('   ', s.get('name'), s.get('status'))
+          PY
