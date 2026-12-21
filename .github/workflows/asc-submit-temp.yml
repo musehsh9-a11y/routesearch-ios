@@ -1,0 +1,158 @@
+name: ASC Submit (temporary)
+on:
+  workflow_dispatch:
+    inputs:
+      app_id:
+        required: true
+      version:
+        required: true
+      mode:
+        required: true
+        default: check
+jobs:
+  asc:
+    runs-on: ubuntu-latest
+    steps:
+      - name: ASC API
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+        run: |
+          pip install -q pyjwt cryptography
+          cat > /tmp/asc_submit.py <<'PYEOF'
+          import os, sys, time, json, urllib.request, urllib.error
+          import jwt
+
+          APP_ID = sys.argv[1]
+          VERSION = sys.argv[2]
+          MODE = sys.argv[3] if len(sys.argv) > 3 else "check"
+
+          now = int(time.time())
+          token = jwt.encode(
+              {"iss": os.environ["ISSUER_ID"], "iat": now, "exp": now + 1200, "aud": "appstoreconnect-v1"},
+              os.environ["KEY_CONTENT"], algorithm="ES256",
+              headers={"kid": os.environ["KEY_ID"], "typ": "JWT"},
+          )
+          BASE = "https://api.appstoreconnect.apple.com"
+
+          def req(method, path, body=None):
+              data = json.dumps(body).encode() if body is not None else None
+              r = urllib.request.Request(BASE + path, data=data, method=method,
+                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(r) as resp:
+                      raw = resp.read().decode()
+                      return resp.status, json.loads(raw) if raw else {}
+              except urllib.error.HTTPError as e:
+                  raw = e.read().decode()
+                  print(f"HTTP {e.code} {method} {path}: {raw[:2000]}")
+                  return e.code, json.loads(raw) if raw else {}
+
+          # find version
+          _, vers = req("GET", f"/v1/apps/{APP_ID}/appStoreVersions?filter[platform]=IOS&limit=10")
+          target = None
+          for v in vers.get("data", []):
+              a = v["attributes"]
+              print("version:", a.get("versionString"), a.get("appStoreState"), a.get("releaseType"))
+              if a.get("versionString") == VERSION:
+                  target = v
+          if not target:
+              print("TARGET VERSION NOT FOUND"); sys.exit(2)
+          vid = target["id"]
+          print("target version id:", vid, target["attributes"].get("appStoreState"))
+
+          # localizations (metadata check)
+          _, locs = req("GET", f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations")
+          for l in locs.get("data", []):
+              a = l["attributes"]
+              print("locale:", a.get("locale"))
+              print("  keywords:", a.get("keywords"))
+              print("  promo:", a.get("promotionalText"))
+              print("  whatsNew:", a.get("whatsNew"))
+              print("  description head:", (a.get("description") or "")[:120].replace("\n", " / "))
+
+          # app info localizations (name/subtitle)
+          _, infos = req("GET", f"/v1/apps/{APP_ID}/appInfos")
+          for info in infos.get("data", []):
+              print("appInfo state:", info["attributes"].get("appStoreState"))
+              _, ilocs = req("GET", f"/v1/appInfos/{info['id']}/appInfoLocalizations")
+              for l in ilocs.get("data", []):
+                  a = l["attributes"]
+                  print("  info locale:", a.get("locale"), "name:", a.get("name"), "subtitle:", a.get("subtitle"))
+
+          # builds
+          _, builds = req("GET", f"/v1/builds?filter[app]={APP_ID}&sort=-uploadedDate&limit=10&include=preReleaseVersion")
+          pre = {i["id"]: i["attributes"].get("version") for i in builds.get("included", [])}
+          candidate = None
+          for b in builds.get("data", []):
+              a = b["attributes"]
+              prv = (b.get("relationships", {}).get("preReleaseVersion", {}).get("data") or {}).get("id")
+              mv = pre.get(prv)
+              print("build:", a.get("version"), "marketing:", mv, a.get("processingState"),
+                    "uploaded:", a.get("uploadedDate"), "expired:", a.get("expired"),
+                    "usesNonExemptEncryption:", a.get("usesNonExemptEncryption"))
+              if mv == VERSION and a.get("processingState") == "VALID" and not a.get("expired") and candidate is None:
+                  candidate = b
+
+          if MODE == "check":
+              print("candidate build:", candidate["attributes"]["version"] if candidate else None)
+              sys.exit(0)
+
+          if not candidate:
+              print("NO VALID BUILD FOR VERSION"); sys.exit(3)
+
+          # attach build
+          code, _ = req("PATCH", f"/v1/appStoreVersions/{vid}/relationships/build",
+                        {"data": {"type": "builds", "id": candidate["id"]}})
+          print("attach build status:", code)
+
+          # existing review submissions
+          _, subs = req("GET", f"/v1/reviewSubmissions?filter[app]={APP_ID}&filter[platform]=IOS&limit=10")
+          sub_id = None
+          for s in subs.get("data", []):
+              a = s["attributes"]
+              print("reviewSubmission:", s["id"], a.get("state"), a.get("submittedDate"))
+              if a.get("state") in ("READY_FOR_REVIEW", "UNRESOLVED_ISSUES"):
+                  sub_id = s["id"]
+          if not sub_id:
+              code, created = req("POST", "/v1/reviewSubmissions", {"data": {
+                  "type": "reviewSubmissions",
+                  "attributes": {"platform": "IOS"},
+                  "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}}},
+              }})
+              print("create submission status:", code)
+              sub_id = created["data"]["id"]
+
+          # add item if not present
+          _, items = req("GET", f"/v1/reviewSubmissions/{sub_id}/items")
+          have = False
+          for it in items.get("data", []):
+              rel = it.get("relationships", {}).get("appStoreVersion", {}).get("data") or {}
+              print("item:", it["id"], it["attributes"].get("state"), "version rel:", rel.get("id"))
+              if rel.get("id") == vid:
+                  have = True
+          if not have:
+              code, _ = req("POST", "/v1/reviewSubmissionItems", {"data": {
+                  "type": "reviewSubmissionItems",
+                  "relationships": {
+                      "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sub_id}},
+                      "appStoreVersion": {"data": {"type": "appStoreVersions", "id": vid}},
+                  },
+              }})
+              print("add item status:", code)
+
+          # submit
+          code, resp = req("PATCH", f"/v1/reviewSubmissions/{sub_id}", {"data": {
+              "type": "reviewSubmissions", "id": sub_id,
+              "attributes": {"submitted": True},
+          }})
+          print("submit status:", code)
+          if code == 200:
+              print("submitted state:", resp["data"]["attributes"].get("state"))
+
+          # verify version state
+          _, v2 = req("GET", f"/v1/appStoreVersions/{vid}")
+          print("final version state:", v2["data"]["attributes"].get("appStoreState"))
+          PYEOF
+          python3 /tmp/asc_submit.py "${{ inputs.app_id }}" "${{ inputs.version }}" "${{ inputs.mode }}"
