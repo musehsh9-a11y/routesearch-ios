@@ -6,6 +6,10 @@ on:
         description: "既存ビルドID（指定時は接続・開始をスキップしてポーリングのみ）"
         required: false
         default: ""
+      recreate:
+        description: "既存のkosoku-trafficアプリを削除して接続し直す"
+        required: false
+        default: ""
 jobs:
   connect-and-build:
     runs-on: ubuntu-latest
@@ -16,6 +20,7 @@ jobs:
           CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
           DEPLOY_KEY: ${{ secrets.CODEMAGIC_DEPLOY_KEY_TEMP }}
           INPUT_BUILD_ID: ${{ inputs.build_id }}
+          INPUT_RECREATE: ${{ inputs.recreate }}
         run: |
           python3 - <<'PY'
           import base64, json, os, sys, time, urllib.request, urllib.error
@@ -53,6 +58,10 @@ jobs:
                   print(" existing app:", app.get("_id"), name)
                   if "kosoku-traffic" in name or "kosoku-traffic" in repo:
                       app_id = app.get("_id")
+              if app_id and os.environ.get("INPUT_RECREATE"):
+                  code, data = call("DELETE", f"/apps/{app_id}")
+                  print("DELETE /apps/%s ->" % app_id, code, json.dumps(data)[:500])
+                  app_id = None
               if app_id:
                   print("Already connected, appId:", app_id)
               else:
