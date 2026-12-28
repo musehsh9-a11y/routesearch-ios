@@ -29,5 +29,7 @@ jobs:
               print(action.get("name"), action.get("status"), action.get("_id"))
               if "Upload" in (action.get("name") or "") or "Archive" in (action.get("name") or ""):
                   log = get(f"/builds/{BID}/step/{action.get('_id')}")
-                  print(log[-3000:])
+                  for line in log.splitlines():
+                      if "CURRENT_PROJECT_VERSION" in line or "CFBundleVersion" in line or "BUILD_NUMBER" in line:
+                          print(line)
           PY
