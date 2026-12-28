@@ -27,7 +27,7 @@ jobs:
           print("commit:", (build.get("commit") or {}).get("hash"))
           for action in build.get("buildActions") or []:
               print(action.get("name"), action.get("status"), action.get("_id"))
-              if action.get("status") == "failed":
+              if True:
                   log = get(f"/builds/{BID}/step/{action.get('_id')}")
                   for line in log.splitlines():
                       if "error:" in line or "warning:" in line:
