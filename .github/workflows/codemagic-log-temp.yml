@@ -29,5 +29,7 @@ jobs:
               print(action.get("name"), action.get("status"), action.get("_id"))
               if action.get("status") == "failed":
                   log = get(f"/builds/{BID}/step/{action.get('_id')}")
-                  print(log[-6000:])
+                  for line in log.splitlines():
+                      if "error:" in line or "warning:" in line:
+                          print(line)
           PY
