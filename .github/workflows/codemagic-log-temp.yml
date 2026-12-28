@@ -29,7 +29,5 @@ jobs:
               print(action.get("name"), action.get("status"), action.get("_id"))
               if "Upload" in (action.get("name") or "") or "Archive" in (action.get("name") or ""):
                   log = get(f"/builds/{BID}/step/{action.get('_id')}")
-                  for line in log.splitlines():
-                      if "error:" in line or "warning:" in line:
-                          print(line)
+                  print(log[-3000:])
           PY
