@@ -1,0 +1,125 @@
+name: Codemagic Kosoku Traffic TestFlight (temporary)
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: "既存ビルドID（指定時は接続・開始をスキップしてポーリングのみ）"
+        required: false
+        default: ""
+      recreate:
+        description: "既存のkosoku-trafficアプリを削除して接続し直す"
+        required: false
+        default: ""
+jobs:
+  connect-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Connect app and start simulator build
+        env:
+          CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
+          DEPLOY_KEY: ${{ secrets.CODEMAGIC_DEPLOY_KEY_TEMP }}
+          INPUT_BUILD_ID: ${{ inputs.build_id }}
+          INPUT_RECREATE: ${{ inputs.recreate }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, sys, time, urllib.request, urllib.error
+
+          TOKEN = os.environ["CODEMAGIC_API_TOKEN"]
+          REPO_SSH = "git@github.com:musehsh9-a11y/kosoku-traffic-ios.git"
+
+          def call(method, path, body=None):
+              req = urllib.request.Request(
+                  "https://api.codemagic.io" + path,
+                  method=method,
+                  data=json.dumps(body).encode() if body is not None else None,
+                  headers={"x-auth-token": TOKEN, "Content-Type": "application/json"},
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      return r.status, json.loads(r.read() or b"{}")
+              except urllib.error.HTTPError as e:
+                  raw = e.read().decode(errors="replace")
+                  try:
+                      return e.code, json.loads(raw)
+                  except Exception:
+                      return e.code, {"raw": raw[:2000]}
+
+          build_id = os.environ.get("INPUT_BUILD_ID") or None
+          app_id = None
+          if build_id:
+              print("Polling existing build:", build_id)
+          else:
+              code, data = call("GET", "/apps")
+              print("GET /apps ->", code)
+              for app in data.get("applications", []):
+                  name = app.get("appName") or ""
+                  repo = json.dumps(app.get("repository") or {})
+                  print(" existing app:", app.get("_id"), name)
+                  if "kosoku-traffic" in name or "kosoku-traffic" in repo:
+                      app_id = app.get("_id")
+              if app_id and os.environ.get("INPUT_RECREATE"):
+                  code, data = call("DELETE", f"/apps/{app_id}")
+                  print("DELETE /apps/%s ->" % app_id, code, json.dumps(data)[:500])
+                  app_id = None
+              if app_id:
+                  print("Already connected, appId:", app_id)
+              else:
+                  key_b64 = base64.b64encode(os.environ["DEPLOY_KEY"].encode()).decode()
+                  code, data = call("POST", "/apps/new", {
+                      "repositoryUrl": REPO_SSH,
+                      "sshKey": {"data": key_b64, "passphrase": None},
+                  })
+                  print("POST /apps/new ->", code)
+                  app = data.get("application") or data
+                  app_id = app.get("_id")
+                  print(" appId:", app_id, "appName:", app.get("appName"))
+                  if not app_id:
+                      print(json.dumps(data)[:2000])
+                      sys.exit(1)
+              code, data = call("POST", "/builds", {
+                  "appId": app_id, "workflowId": "testflight", "branch": "main",
+              })
+              print("POST /builds ->", code)
+              build = data.get("build") or data
+              build_id = build.get("buildId") or build.get("_id") or build.get("id")
+              print(" buildId:", build_id)
+              if not build_id:
+                  print(json.dumps(data)[:2000])
+                  sys.exit(1)
+
+          deadline = time.time() + 25 * 60
+          status = None
+          while True:
+              code, data = call("GET", f"/builds/{build_id}")
+              b = data.get("build") or data
+              status = b.get("status")
+              print(time.strftime("%H:%M:%S"), "status:", status, flush=True)
+              if status in ("finished", "failed", "canceled", "timeout", "skipped"):
+                  break
+              if time.time() > deadline:
+                  print("polling timeout")
+                  break
+              time.sleep(30)
+          print("FINAL STATUS:", status)
+          print("BUILD ID:", build_id)
+          print("APP ID:", app_id)
+
+          if status != "finished":
+              code, data = call("GET", f"/builds/{build_id}")
+              b = data.get("build") or data
+              print("build keys:", sorted(b.keys()))
+              for k in ("status", "message", "error", "workflowId", "branch", "instanceType"):
+                  if k in b:
+                      print(k, ":", str(b[k])[:500])
+              for action in b.get("buildActions") or []:
+                  print(" step:", action.get("name"), action.get("status"))
+                  if action.get("status") in ("failed", "error"):
+                      sid = action.get("_id") or action.get("id")
+                      if sid:
+                          c2, d2 = call("GET", f"/builds/{build_id}/step/{sid}")
+                          log = d2.get("log") or d2.get("raw") or json.dumps(d2)
+                          print("--- log tail ---")
+                          print(str(log)[-6000:])
+              sys.exit(1)
+          PY
