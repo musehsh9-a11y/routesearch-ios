@@ -1,0 +1,50 @@
+name: ASC AppGroups Probe (temporary)
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe bundle id capabilities and app groups
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+        run: |
+          pip install -q pyjwt cryptography
+          python3 - <<'PY'
+          import os, time, json, urllib.request, urllib.error
+          import jwt
+          now = int(time.time())
+          token = jwt.encode(
+              {"iss": os.environ["ISSUER_ID"], "iat": now, "exp": now + 1200, "aud": "appstoreconnect-v1"},
+              os.environ["KEY_CONTENT"], algorithm="ES256",
+              headers={"kid": os.environ["KEY_ID"], "typ": "JWT"})
+          def call(method, path, body=None):
+              req = urllib.request.Request(
+                  "https://api.appstoreconnect.apple.com" + path, method=method,
+                  data=json.dumps(body).encode() if body is not None else None,
+                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req) as r:
+                      raw = r.read()
+                      return r.status, json.loads(raw) if raw else {}
+              except urllib.error.HTTPError as e:
+                  raw = e.read().decode(errors="replace")
+                  try:
+                      return e.code, json.loads(raw)
+                  except Exception:
+                      return e.code, {"raw": raw[:500]}
+
+          for ident in ("com.kosoku-traffic.app", "com.kosoku-traffic.app.widget"):
+              code, data = call("GET", f"/v1/bundleIds?filter[identifier]={ident}")
+              for b in data.get("data", []):
+                  print(ident, "bundleId record:", b["id"])
+                  code2, caps = call("GET", f"/v1/bundleIds/{b['id']}/bundleIdCapabilities")
+                  print(" capabilities:", code2)
+                  for c in caps.get("data", []):
+                      print("  ", c["id"], json.dumps(c["attributes"])[:400])
+          for path in ("/v1/appGroups", "/v1/appGroupIds"):
+              code, data = call("GET", path)
+              print(path, "->", code, json.dumps(data)[:300])
+          PY
