@@ -99,6 +99,10 @@ jobs:
           if status != "finished":
               code, data = call("GET", f"/builds/{build_id}")
               b = data.get("build") or data
+              print("build keys:", sorted(b.keys()))
+              for k in ("status", "message", "error", "workflowId", "branch", "instanceType"):
+                  if k in b:
+                      print(k, ":", str(b[k])[:500])
               for action in b.get("buildActions") or []:
                   print(" step:", action.get("name"), action.get("status"))
                   if action.get("status") in ("failed", "error"):
