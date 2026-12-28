@@ -44,7 +44,10 @@ jobs:
                   print(" capabilities:", code2)
                   for c in caps.get("data", []):
                       print("  ", c["id"], json.dumps(c["attributes"])[:400])
-          for path in ("/v1/appGroups", "/v1/appGroupIds"):
+          for cap_id in ("654LB746ZZ_APP_GROUPS", "34X36FTN43_APP_GROUPS"):
+              code, data = call("DELETE", f"/v1/bundleIdCapabilities/{cap_id}")
+              print("DELETE capability", cap_id, "->", code, json.dumps(data)[:300])
+          for path in ("/v1/appGroups",):
               code, data = call("GET", path)
               print(path, "->", code, json.dumps(data)[:300])
           PY
