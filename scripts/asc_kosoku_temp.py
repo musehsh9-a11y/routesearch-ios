@@ -34,7 +34,7 @@ def get(path):
     return req("GET", path)[1]
 
 def inspect():
-    app = get(f"/v1/apps/{APP_ID}?include=appInfos,primaryCategory,secondaryCategory")
+    app = get(f"/v1/apps/{APP_ID}?include=appInfos")
     a = app.get("data", {}).get("attributes", {})
     print("APP:", a.get("name"), a.get("bundleId"), "sku:", a.get("sku"),
           "primaryLocale:", a.get("primaryLocale"))
@@ -68,11 +68,11 @@ def inspect():
                 print("    SHOTSET", s["attributes"].get("screenshotDisplayType"),
                       "count:", len(shots.get("data", [])))
         rd = get(f"/v1/appStoreVersions/{v['id']}/appStoreReviewDetail")
-        print("  REVIEW_DETAIL:", json.dumps(rd.get("data", {}).get("attributes", {}),
+        print("  REVIEW_DETAIL:", json.dumps((rd.get("data") or {}).get("attributes", {}),
                                              ensure_ascii=False)[:500])
         brel = get(f"/v1/appStoreVersions/{v['id']}/build")
         print("  VERSION_BUILD:", (brel.get("data") or {}).get("id"))
-    infos = get(f"/v1/apps/{APP_ID}/appInfos")
+    infos = get(f"/v1/apps/{APP_ID}/appInfos?include=primaryCategory,secondaryCategory,primarySubcategoryOne,primarySubcategoryTwo")
     for info in infos.get("data", []):
         print("APPINFO", info["id"], info["attributes"].get("appStoreState"),
               info["attributes"].get("ageRatingDeclaration"))
@@ -82,7 +82,7 @@ def inspect():
             print("  INFOLOC", l["id"], la.get("locale"), "name:", la.get("name"),
                   "subtitle:", la.get("subtitle"), "privacyUrl:", la.get("privacyPolicyUrl"))
         ard = get(f"/v1/appInfos/{info['id']}/ageRatingDeclaration")
-        print("  AGE:", json.dumps(ard.get("data", {}).get("attributes", {}),
+        print("  AGE:", json.dumps(a(rd.get("data") or {}).get("attributes", {}),
                                     ensure_ascii=False)[:800])
     prices = get(f"/v1/apps/{APP_ID}/appPriceSchedule")
     print("PRICE_SCHEDULE:", json.dumps(prices.get("data", {}), ensure_ascii=False)[:300])
