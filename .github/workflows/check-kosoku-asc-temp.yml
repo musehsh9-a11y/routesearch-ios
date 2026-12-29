@@ -34,4 +34,8 @@ jobs:
               a = b["attributes"]
               prv = b.get("relationships", {}).get("preReleaseVersion", {}).get("data") or {}
               print("build", a.get("version"), "marketing:", vers.get(prv.get("id")), a.get("processingState"), a.get("uploadedDate"), "expired:", a.get("expired"))
+          latest = builds["data"][0]
+          detail = get(f"/v1/builds/{latest['id']}/buildBetaDetail")
+          da = detail["data"]["attributes"]
+          print("betaDetail internal:", da.get("internalBuildState"), "external:", da.get("externalBuildState"))
           PY
