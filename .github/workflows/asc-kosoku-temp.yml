@@ -1,0 +1,21 @@
+name: ASC Kosoku Traffic (temporary)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'script mode'
+        required: true
+        default: 'inspect'
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run ASC helper
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+        run: |
+          pip install -q pyjwt cryptography
+          python3 scripts/asc_kosoku_temp.py "${{ inputs.mode }}"
